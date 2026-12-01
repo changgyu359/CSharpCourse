@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 920" width="1100" height="920" font-family="'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif">
+  <defs>
+    <!-- Drop Shadow -->
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.12" />
+    </filter>
+    <!-- Arrowheads -->
+    <marker id="arrow-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#16a34a" />
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#dc2626" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563eb" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1100" height="920" fill="#f8fafc" />
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1100" height="78" fill="#0f172a" />
+  <text x="40" y="34" fill="#ffffff" font-size="22" font-weight="bold">코요테 타임 (Coyote Time) 알고리즘 순서도 (100ms 기준)</text>
+  <text x="40" y="59" fill="#94a3b8" font-size="13">Player.update(dt) 매 프레임 실행 루프 · 시간 복잡도 O(1) · 플랫폼 이탈 후 0.1초(100ms) 유예 점프 처리</text>
+
+  <!-- ==================== LEFT SECTION: FLOWCHART ==================== -->
+  <text x="40" y="108" fill="#1e293b" font-size="16" font-weight="bold">1. 프레임별 실행 순서도 (Flowchart)</text>
+
+  <!-- Step 1: Start -->
+  <rect x="275" y="125" width="230" height="44" rx="22" fill="#1e293b" filter="url(#shadow)" />
+  <text x="390" y="152" fill="#ffffff" font-size="14" font-weight="bold" text-anchor="middle">프레임 시작: Player.update(dt)</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="390" y1="169" x2="390" y2="198" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+
+  <!-- Step 2: Decision isGrounded -->
+  <polygon points="390,202 520,247 390,292 260,247" fill="#eff6ff" stroke="#2563eb" stroke-width="2.2" filter="url(#shadow)" />
+  <text x="390" y="243" fill="#1e3a8a" font-size="14" font-weight="bold" text-anchor="middle">지면 접촉 중인가?</text>
+  <text x="390" y="261" fill="#3b82f6" font-size="12" font-family="monospace" text-anchor="middle">(isGrounded == true)</text>
+
+  <!-- Branch YES (Left) -->
+  <path d="M 260,247 L 155,247 L 155,318" fill="none" stroke="#16a34a" stroke-width="2.2" marker-end="url(#arrow-green)" />
+  <rect x="182" y="235" width="44" height="22" rx="4" fill="#dcfce7" />
+  <text x="204" y="250" fill="#15803d" font-size="12" font-weight="bold" text-anchor="middle">YES</text>
+
+  <rect x="45" y="322" width="220" height="58" rx="8" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" filter="url(#shadow)" />
+  <text x="155" y="346" fill="#14532d" font-size="13.5" font-weight="bold" text-anchor="middle">코요테 타이머 충전</text>
+  <text x="155" y="366" fill="#15803d" font-size="12.5" font-family="monospace" text-anchor="middle">coyoteTimer = 0.10 (100ms)</text>
+
+  <!-- Branch NO (Right) -->
+  <path d="M 520,247 L 625,247 L 625,318" fill="none" stroke="#dc2626" stroke-width="2.2" marker-end="url(#arrow-red)" />
+  <rect x="550" y="235" width="40" height="22" rx="4" fill="#fee2e2" />
+  <text x="570" y="250" fill="#b91c1c" font-size="12" font-weight="bold" text-anchor="middle">NO</text>
+
+  <rect x="515" y="322" width="220" height="58" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="2" filter="url(#shadow)" />
+  <text x="625" y="346" fill="#7f1d1d" font-size="13.5" font-weight="bold" text-anchor="middle">코요테 타이머 차감</text>
+  <text x="625" y="366" fill="#b91c1c" font-size="12.5" font-family="monospace" text-anchor="middle">coyoteTimer -= dt</text>
+
+  <!-- Merge Arrows to Step 3 -->
+  <path d="M 155,380 L 155,405 L 390,405 L 390,426" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+  <path d="M 625,380 L 625,405 L 390,405" fill="none" stroke="#475569" stroke-width="2" />
+
+  <!-- Step 3: Decision Jump Input -->
+  <polygon points="390,430 520,475 390,520 260,475" fill="#fefce8" stroke="#ca8a04" stroke-width="2.2" filter="url(#shadow)" />
+  <text x="390" y="471" fill="#713f12" font-size="14" font-weight="bold" text-anchor="middle">점프 키를 눌렀는가?</text>
+  <text x="390" y="489" fill="#a16207" font-size="12" font-family="monospace" text-anchor="middle">(jumpPressed == true)</text>
+
+  <!-- Jump NO -> Skip to End -->
+  <path d="M 520,475 L 760,475 L 760,842 L 510,842" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arrow-red)" />
+  <rect x="550" y="463" width="40" height="22" rx="4" fill="#fee2e2" />
+  <text x="570" y="478" fill="#b91c1c" font-size="12" font-weight="bold" text-anchor="middle">NO</text>
+  <text x="675" y="467" fill="#64748b" font-size="11.5" text-anchor="middle">중력 적용 및 이동 계속</text>
+
+  <!-- Jump YES -> Step 4 -->
+  <line x1="390" y1="520" x2="390" y2="556" stroke="#16a34a" stroke-width="2.2" marker-end="url(#arrow-green)" />
+  <rect x="398" y="526" width="44" height="22" rx="4" fill="#dcfce7" />
+  <text x="420" y="541" fill="#15803d" font-size="12" font-weight="bold" text-anchor="middle">YES</text>
+
+  <!-- Step 4: Decision coyoteTimer > 0 -->
+  <polygon points="390,560 535,608 390,656 245,608" fill="#f3e8ff" stroke="#7c3aed" stroke-width="2.2" filter="url(#shadow)" />
+  <text x="390" y="604" fill="#4c1d95" font-size="14" font-weight="bold" text-anchor="middle">유예 시간이 남았는가?</text>
+  <text x="390" y="622" fill="#6d28d9" font-size="12" font-family="monospace" text-anchor="middle">(coyoteTimer &gt; 0)</text>
+
+  <!-- Step 4 YES (Left): Execute Jump -->
+  <path d="M 245,608 L 155,608 L 155,682" fill="none" stroke="#16a34a" stroke-width="2.2" marker-end="url(#arrow-green)" />
+  <rect x="176" y="596" width="44" height="22" rx="4" fill="#dcfce7" />
+  <text x="198" y="611" fill="#15803d" font-size="12" font-weight="bold" text-anchor="middle">YES</text>
+
+  <rect x="35" y="686" width="240" height="86" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="2" filter="url(#shadow)" />
+  <text x="155" y="709" fill="#1e3a8a" font-size="13.5" font-weight="bold" text-anchor="middle">점프 실행 및 타이머 즉시 소진</text>
+  <text x="155" y="729" fill="#1d4ed8" font-size="12" font-family="monospace" text-anchor="middle">vy = jumpForce</text>
+  <text x="155" y="746" fill="#1d4ed8" font-size="12" font-family="monospace" text-anchor="middle">isGrounded = false</text>
+  <text x="155" y="763" fill="#dc2626" font-size="12" font-family="monospace" font-weight="bold" text-anchor="middle">coyoteTimer = 0 (중복 점프 방지)</text>
+
+  <!-- Step 4 NO (Right): Ignore Jump -->
+  <path d="M 535,608 L 625,608 L 625,682" fill="none" stroke="#dc2626" stroke-width="2.2" marker-end="url(#arrow-red)" />
+  <rect x="556" y="596" width="40" height="22" rx="4" fill="#fee2e2" />
+  <text x="576" y="611" fill="#b91c1c" font-size="12" font-weight="bold" text-anchor="middle">NO</text>
+
+  <rect x="505" y="686" width="240" height="86" rx="8" fill="#f1f5f9" stroke="#64748b" stroke-width="2" filter="url(#shadow)" />
+  <text x="625" y="712" fill="#334155" font-size="13.5" font-weight="bold" text-anchor="middle">점프 입력 무시 (공중 상태)</text>
+  <text x="625" y="734" fill="#475569" font-size="12" text-anchor="middle">• 100ms 유예 시간 만료</text>
+  <text x="625" y="753" fill="#475569" font-size="12" text-anchor="middle">• 2단 점프 없음 → 그대로 낙하</text>
+
+  <!-- Merge to End -->
+  <path d="M 155,772 L 155,802 L 390,802 L 390,816" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arrow-gray)" />
+  <path d="M 625,772 L 625,802 L 390,802" fill="none" stroke="#475569" stroke-width="2" />
+
+  <!-- Step 5: End -->
+  <rect x="275" y="820" width="230" height="44" rx="22" fill="#1e293b" filter="url(#shadow)" />
+  <text x="390" y="847" fill="#ffffff" font-size="14" font-weight="bold" text-anchor="middle">물리 연산(중력/충돌) 후 프레임 종료</text>
+
+
+  <!-- ==================== RIGHT SECTION: TIMELINE & TUNING ==================== -->
+  <line x1="785" y1="95" x2="785" y2="890" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6,6" />
+
+  <text x="805" y="108" fill="#1e293b" font-size="16" font-weight="bold">2. 시간축 동작 원리 (Timeline)</text>
+
+  <!-- Timeline Card -->
+  <rect x="805" y="125" width="265" height="395" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)" />
+
+  <!-- Phase 1: Grounded -->
+  <rect x="822" y="142" width="231" height="82" rx="6" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5" />
+  <text x="834" y="163" fill="#15803d" font-size="13" font-weight="bold">① 발판 위 주행 (t &lt; 0ms)</text>
+  <text x="834" y="183" fill="#166534" font-size="12">• isGrounded = true</text>
+  <text x="834" y="201" fill="#166534" font-size="12">• coyoteTimer = 100ms 유지</text>
+  <text x="834" y="217" fill="#166534" font-size="11.5">• 일반 지면 점프 가능</text>
+
+  <!-- Edge Event Marker -->
+  <line x1="822" y1="238" x2="1053" y2="238" stroke="#f59e0b" stroke-width="2.5" />
+  <rect x="855" y="227" width="165" height="22" rx="11" fill="#f59e0b" />
+  <text x="937" y="242" fill="#ffffff" font-size="11.5" font-weight="bold" text-anchor="middle">t = 0ms : 발판 끝 이탈!</text>
+
+  <!-- Phase 2: Coyote Window -->
+  <rect x="822" y="253" width="231" height="125" rx="6" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" />
+  <text x="834" y="274" fill="#1d4ed8" font-size="13" font-weight="bold">② 코요테 타임 구간 (0 ~ 100ms)</text>
+  <text x="834" y="294" fill="#1e40af" font-size="12">• 공중에 떴지만 타이머 잔여 (&gt; 0)</text>
+  <text x="834" y="313" fill="#1e40af" font-size="12">• 약 6프레임(60FPS 기준) 유예</text>
+  <rect x="832" y="324" width="211" height="44" rx="5" fill="#dbeafe" />
+  <text x="840" y="342" fill="#1e3a8a" font-size="11.5" font-weight="bold">★ 점프 입력 시: 코요테 점프 성공!</text>
+  <text x="840" y="359" fill="#1d4ed8" font-size="11">즉시 coyoteTimer = 0 초기화</text>
+
+  <!-- Expiry Event Marker -->
+  <line x1="822" y1="392" x2="1053" y2="392" stroke="#dc2626" stroke-width="2.5" />
+  <rect x="850" y="381" width="175" height="22" rx="11" fill="#dc2626" />
+  <text x="937" y="396" fill="#ffffff" font-size="11.5" font-weight="bold" text-anchor="middle">t &gt; 100ms : 유예 시간 만료</text>
+
+  <!-- Phase 3: Falling -->
+  <rect x="822" y="407" width="231" height="96" rx="6" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.5" />
+  <text x="834" y="428" fill="#b91c1c" font-size="13" font-weight="bold">③ 일반 낙하 구간 (t &gt; 100ms)</text>
+  <text x="834" y="448" fill="#991b1b" font-size="12">• coyoteTimer ≤ 0</text>
+  <text x="834" y="466" fill="#991b1b" font-size="12">• 점프 키를 눌러도 반응 안 함</text>
+  <text x="834" y="484" fill="#991b1b" font-size="11.5">• 착지(isGrounded=true) 시 리셋</text>
+
+
+  <!-- Tuning Comparison Card -->
+  <text x="805" y="552" fill="#1e293b" font-size="16" font-weight="bold">3. 100ms 값 선정 근거</text>
+  <rect x="805" y="568" width="265" height="296" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5" filter="url(#shadow)" />
+
+  <!-- 50ms -->
+  <rect x="822" y="584" width="231" height="54" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="834" y="604" fill="#475569" font-size="12.5" font-weight="bold">50ms (약 3프레임) — 기각</text>
+  <text x="834" y="623" fill="#64748b" font-size="11.5">체감상 너무 짧아 낭떠러지 끝 점프가 빡빡함</text>
+
+  <!-- 100ms (Selected) -->
+  <rect x="822" y="648" width="231" height="72" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="2" />
+  <text x="834" y="669" fill="#1d4ed8" font-size="13" font-weight="bold">✔ 100ms (약 6프레임) — 채택</text>
+  <text x="834" y="688" fill="#1e3a8a" font-size="11.5">너무 빡빡하지 않으면서도 어색하게</text>
+  <text x="834" y="704" fill="#1e3a8a" font-size="11.5">공중 부양하는 느낌 없는 최적 난이도</text>
+
+  <!-- 200ms -->
+  <rect x="822" y="730" width="231" height="54" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="834" y="750" fill="#475569" font-size="12.5" font-weight="bold">200ms (약 12프레임) — 기각</text>
+  <text x="834" y="769" fill="#64748b" font-size="11.5">발판을 벗어난 뒤 허공을 딛고 뛰는 느낌</text>
+
+  <!-- 500ms -->
+  <rect x="822" y="794" width="231" height="54" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="834" y="814" fill="#475569" font-size="12.5" font-weight="bold">500ms (약 30프레임) — 기각</text>
+  <text x="834" y="833" fill="#64748b" font-size="11.5">사실상 공중 2단 점프처럼 작동해 난이도 하락</text>
+
+  <!-- Footer -->
+  <text x="40" y="902" fill="#64748b" font-size="11.5">2D Platformer Algorithm Diagram · Coyote Time (0.1s / 100ms) · Generated SVG</text>
+</svg>

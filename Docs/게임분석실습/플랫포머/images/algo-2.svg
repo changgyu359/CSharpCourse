@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 660" width="1100" height="660">
+  <defs>
+    <style>
+      .title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 24px; font-weight: bold; fill: #1e293b; }
+      .subtitle { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 16px; font-weight: bold; fill: #334155; }
+      .box-title { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 14px; font-weight: bold; fill: #0f172a; }
+      .box-text { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 12px; fill: #475569; }
+      .code-text { font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; fill: #0369a1; font-weight: bold; }
+      .label-text { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; font-size: 12px; font-weight: bold; }
+      .axis-text { font-family: 'Consolas', 'Courier New', monospace; font-size: 11px; fill: #64748b; }
+    </style>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#16a34a" />
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1100" height="660" rx="12" fill="#f8fafc" />
+  <rect x="16" y="16" width="1068" height="628" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="2" />
+
+  <!-- Main Title -->
+  <text x="550" y="54" text-anchor="middle" class="title">게임 입력 처리 및 점프 입력 버퍼(Input Buffer) 알고리즘</text>
+  <line x1="40" y1="72" x2="1060" y2="72" stroke="#e2e8f0" stroke-width="1.5" />
+
+  <!-- Left Panel: Hybrid Input Architecture Flow -->
+  <rect x="36" y="90" width="490" height="534" rx="8" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1" />
+  <text x="281" y="118" text-anchor="middle" class="subtitle">1. 하이브리드 입력 처리 및 버퍼링 흐름도</text>
+
+  <!-- Step 1 -->
+  <rect x="60" y="136" width="442" height="92" rx="8" fill="#ffffff" stroke="#38bdf8" stroke-width="2" />
+  <rect x="60" y="136" width="8" height="92" rx="2" fill="#0284c7" />
+  <text x="84" y="160" class="box-title">STEP 1. 비동기 하드웨어 키 이벤트 발생 (Event-Driven)</text>
+  <text x="84" y="182" class="box-text">• 사용자가 점프 키(Space / Up)를 누르거나 뗌 (keydown / keyup)</text>
+  <text x="84" y="202" class="code-text">InputHandler.onKeyDown() → keys['Space'] = true</text>
+  <text x="84" y="219" class="box-text" fill="#0369a1">• 시간 복잡도: O(1) 즉시 기록</text>
+
+  <line x1="281" y1="228" x2="281" y2="254" stroke="#0284c7" stroke-width="2.5" marker-end="url(#arrow-blue)" />
+
+  <!-- Step 2 -->
+  <rect x="60" y="256" width="442" height="96" rx="8" fill="#ffffff" stroke="#818cf8" stroke-width="2" />
+  <rect x="60" y="256" width="8" height="96" rx="2" fill="#4f46e5" />
+  <text x="84" y="280" class="box-title">STEP 2. 입력 버퍼 큐 / 타이머 갱신 (Time-Window Buffer)</text>
+  <text x="84" y="302" class="box-text">• 점프 입력 시 즉시 실행 대신 유효 시간(100ms)을 버퍼에 저장</text>
+  <text x="84" y="322" class="code-text">jumpBufferTimer = 0.10 (100ms 유예 윈도우 설정)</text>
+  <text x="84" y="340" class="box-text">• 다중 커맨드 확장 시 FIFO 원형 큐(Ring Buffer)로 O(1) 관리</text>
+
+  <line x1="281" y1="352" x2="281" y2="378" stroke="#0284c7" stroke-width="2.5" marker-end="url(#arrow-blue)" />
+
+  <!-- Step 3 -->
+  <rect x="60" y="380" width="442" height="96" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="2" />
+  <rect x="60" y="380" width="8" height="96" rx="2" fill="#d97706" />
+  <text x="84" y="404" class="box-title">STEP 3. 게임 루프 폴링 및 조건 판별 (Frame Polling)</text>
+  <text x="84" y="426" class="box-text">• 매 프레임(dt)마다 버퍼 타이머 차감 및 지면 접촉 여부 확인</text>
+  <text x="84" y="446" class="code-text">jumpBufferTimer -= dt;  if (jumpBufferTimer &gt; 0 &amp;&amp; isGrounded)</text>
+  <text x="84" y="464" class="box-text">• 코요테 타임(coyoteTimer &gt; 0)과 병행하여 점프 허용 판정</text>
+
+  <line x1="281" y1="476" x2="281" y2="502" stroke="#16a34a" stroke-width="2.5" marker-end="url(#arrow-green)" />
+
+  <!-- Step 4 -->
+  <rect x="60" y="504" width="442" height="102" rx="8" fill="#f0fdf4" stroke="#22c55e" stroke-width="2" />
+  <rect x="60" y="504" width="8" height="102" rx="2" fill="#16a34a" />
+  <text x="84" y="528" class="box-title">STEP 4. 액션 실행 및 입력 소비 (Execute &amp; Consume)</text>
+  <text x="84" y="550" class="box-text">• 착지 순간 상향 점프 속도 적용 및 중복 점프 방지를 위해 버퍼 소진</text>
+  <text x="84" y="570" class="code-text">velocityY = -JUMP_FORCE;  jumpBufferTimer = 0;  isGrounded = false;</text>
+  <text x="84" y="590" class="box-text" fill="#15803d">• 전체 프레임당 입력 처리 시간 복잡도: O(1)</text>
+
+  <!-- Right Panel: Timeline Comparison & Complexity -->
+  <rect x="546" y="90" width="518" height="534" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="805" y="118" text-anchor="middle" class="subtitle">2. 점프 입력 버퍼 타임라인 비교 (착지 시점 t = 0)</text>
+
+  <!-- Timeline 1: Without Buffer -->
+  <rect x="566" y="136" width="478" height="156" rx="8" fill="#ffffff" stroke="#fecaca" stroke-width="1.5" />
+  <text x="584" y="160" class="label-text" fill="#dc2626">CASE A. 입력 버퍼 미적용 시 (일반 단일 프레임 판정)</text>
+
+  <!-- Axis A -->
+  <line x1="600" y1="220" x2="1010" y2="220" stroke="#94a3b8" stroke-width="2" />
+  <!-- Ticks A -->
+  <line x1="630" y1="214" x2="630" y2="226" stroke="#64748b" stroke-width="1.5" />
+  <text x="630" y="242" text-anchor="middle" class="axis-text">-100ms</text>
+
+  <line x1="730" y1="214" x2="730" y2="226" stroke="#dc2626" stroke-width="2" />
+  <text x="730" y="242" text-anchor="middle" class="axis-text" fill="#dc2626">-50ms</text>
+
+  <line x1="830" y1="185" x2="830" y2="255" stroke="#0f172a" stroke-width="2" stroke-dasharray="4,3" />
+  <text x="830" y="272" text-anchor="middle" class="label-text" fill="#0f172a">착지 (t = 0ms)</text>
+
+  <line x1="930" y1="214" x2="930" y2="226" stroke="#64748b" stroke-width="1.5" />
+  <text x="930" y="242" text-anchor="middle" class="axis-text">+50ms</text>
+
+  <!-- Event Marker A -->
+  <circle cx="730" cy="220" r="6" fill="#dc2626" />
+  <text x="730" y="192" text-anchor="middle" class="label-text" fill="#dc2626">점프 키 입력!</text>
+  <text x="730" y="206" text-anchor="middle" class="box-text" fill="#dc2626">(공중 상태 → 무시됨 ✕)</text>
+  <text x="930" y="204" text-anchor="middle" class="box-text" fill="#64748b">착지 후 반응 없음 (점프 실패)</text>
+
+  <!-- Timeline 2: With 100ms Buffer -->
+  <rect x="566" y="308" width="478" height="174" rx="8" fill="#ffffff" stroke="#bbf7d0" stroke-width="1.5" />
+  <text x="584" y="332" class="label-text" fill="#16a34a">CASE B. 입력 버퍼 적용 시 (100ms 유예 윈도우)</text>
+
+  <!-- Buffer Window Highlight -->
+  <rect x="630" y="384" width="200" height="24" rx="4" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5" />
+  <text x="730" y="400" text-anchor="middle" class="label-text" fill="#15803d">입력 버퍼 유효 구간 (100ms)</text>
+
+  <!-- Axis B -->
+  <line x1="600" y1="422" x2="1010" y2="422" stroke="#94a3b8" stroke-width="2" />
+  <!-- Ticks B -->
+  <line x1="630" y1="416" x2="630" y2="428" stroke="#16a34a" stroke-width="1.5" />
+  <text x="630" y="444" text-anchor="middle" class="axis-text">-100ms</text>
+
+  <line x1="730" y1="416" x2="730" y2="428" stroke="#16a34a" stroke-width="2" />
+  <text x="730" y="444" text-anchor="middle" class="axis-text" fill="#15803d">-50ms</text>
+
+  <line x1="830" y1="350" x2="830" y2="462" stroke="#0f172a" stroke-width="2" stroke-dasharray="4,3" />
+  <text x="830" y="476" text-anchor="middle" class="label-text" fill="#0f172a">착지 (t = 0ms)</text>
+
+  <line x1="930" y1="416" x2="930" y2="428" stroke="#64748b" stroke-width="1.5" />
+  <text x="930" y="444" text-anchor="middle" class="axis-text">+50ms</text>
+
+  <!-- Event Marker B -->
+  <circle cx="730" cy="422" r="6" fill="#16a34a" />
+  <text x="715" y="362" text-anchor="middle" class="label-text" fill="#15803d">점프 키 입력!</text>
+  <text x="715" y="376" text-anchor="middle" class="box-text" fill="#15803d">(버퍼에 100ms 예약 ✓)</text>
+
+  <path d="M 736 422 Q 780 456 824 424" fill="none" stroke="#16a34a" stroke-width="2" stroke-dasharray="3,2" marker-end="url(#arrow-green)" />
+  <circle cx="830" cy="422" r="6" fill="#0284c7" />
+  <text x="936" y="388" text-anchor="middle" class="label-text" fill="#0284c7">착지 즉시 점프 실행!</text>
+  <text x="936" y="404" text-anchor="middle" class="box-text" fill="#475569">(버퍼 소진 → 0ms)</text>
+
+  <!-- Bottom Summary Box: Complexity & Key Insight -->
+  <rect x="566" y="498" width="478" height="108" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" />
+  <text x="584" y="522" class="box-title" fill="#1e3a8a">알고리즘 핵심 요약 및 시간 복잡도</text>
+  <text x="584" y="544" class="box-text">• <tspan font-weight="bold" fill="#0f172a">입력 처리 방식:</tspan> 비동기 이벤트(Event) 수집 + 게임 루프 폴링(Polling) 결합</text>
+  <text x="584" y="565" class="box-text">• <tspan font-weight="bold" fill="#0f172a">시간 복잡도:</tspan> 단일 타이머 및 고정 크기 원형 버퍼(FIFO) 기준 <tspan font-weight="bold" fill="#0284c7">O(1)</tspan></text>
+  <text x="584" y="586" class="box-text">• <tspan font-weight="bold" fill="#0f172a">설계 의의:</tspan> 플레이어의 선입력(착지 직전)을 허용해 조작 반응성과 관대함 향상</text>
+</svg>
