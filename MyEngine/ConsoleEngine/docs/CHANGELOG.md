@@ -10,3 +10,12 @@
 ## 0.3.1
 - internal float GameTime(0.25){}
 - Time.timescale= 0.0f; 1.0f; 2.0f(유니티)
+
+## 0.4.0
+- 추가: InputState — 이번 프레임에 눌린 키 (WasPressed, CountPressed)
+- 추가: ICommand, KeyMap — 키를 명령에 묶기 (Bind·Unbind·IsBound·Rebind·Handle)
+- 추가: GameBase.Keyboard, GameBase.Keys (protected)
+- 바뀜: 묶인 키는 명령이, 나머지는 Input이 처리
+- 바뀜: GameBase.Input abstract → virtual (기존 override는 그대로 컴파일)
+- 테스트: KeyMapTests 4개, InputStateTests 2개 (모두 17개)
+- 데모: 이동은 MoveCommand, K로 ←/→ ↔ A/D, R은 Keyboard로 (H 실험 삭제)

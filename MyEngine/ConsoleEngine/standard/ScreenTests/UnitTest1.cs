@@ -55,21 +55,3 @@ public class ScreenTests
         Assert.Equal(' ', screen.GetChar(0, 0));
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
