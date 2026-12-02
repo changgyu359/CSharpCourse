@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 680" width="1320" height="680">
+
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 24px; font-weight: 800; fill: #0f172a; text-anchor: middle; }
+      .subtitle { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 14px; font-weight: 500; fill: #475569; text-anchor: middle; }
+      .sec-title { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 17px; font-weight: 700; fill: #1e293b; }
+      .axis-label { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 13px; font-weight: 600; fill: #334155; }
+      .tick-label { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 12px; fill: #475569; }
+      .legend-text { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 12.5px; font-weight: 600; fill: #1e293b; }
+      .callout-red { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 11.5px; font-weight: 600; fill: #b91c1c; text-anchor: middle; }
+      .callout-green { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 11.5px; font-weight: 700; fill: #047857; text-anchor: middle; }
+      .th-text { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 12.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
+      .td-bold { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 12px; font-weight: 700; fill: #1e293b; text-anchor: middle; }
+      .td-sub { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 11px; font-weight: 500; fill: #475569; text-anchor: middle; }
+      .td-green { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 12.5px; font-weight: 700; fill: #059669; text-anchor: middle; }
+      .td-blue { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 12px; font-weight: 700; fill: #2563eb; text-anchor: middle; }
+      .td-use { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 11.5px; font-weight: 600; fill: #334155; text-anchor: middle; }
+      .td-use-green { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 11.5px; font-weight: 700; fill: #065f46; text-anchor: middle; }
+      .box-title { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 13px; font-weight: 700; fill: #0f172a; }
+      .box-text { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 12px; font-weight: 500; fill: #334155; }
+      .footnote { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 11.5px; fill: #64748b; }
+    </style>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ef4444" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1320" height="680" class="bg" />
+  <text x="660.0" y="42" class="title">씬(Scene) 관리 자료구조별 Big-O 시간 복잡도 및 전략 비교</text>
+  <text x="660.0" y="68" class="subtitle">재사용 가능한 Scene 인스턴스의 저장·전환·캐싱 효율성 분석 (n = 캐싱된 씬의 개수)</text>
+  <text x="345.0" y="108" class="sec-title" text-anchor="middle">씬(Scene) 조회 및 전환 연산량 그래프 (n)</text>
+  <rect x="85" y="125" width="520" height="430" fill="#ffffff" stroke="#e2e8f0" stroke-width="1" />
+  <line x1="85" y1="555.0" x2="605" y2="555.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="80" y1="555.0" x2="85" y2="555.0" stroke="#64748b" stroke-width="1" />
+  <text x="75" y="559.0" class="tick-label" text-anchor="end">0.0</text>
+  <line x1="85" y1="506.1" x2="605" y2="506.1" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="80" y1="506.1" x2="85" y2="506.1" stroke="#64748b" stroke-width="1" />
+  <text x="75" y="510.1" class="tick-label" text-anchor="end">2.5</text>
+  <line x1="85" y1="457.3" x2="605" y2="457.3" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="80" y1="457.3" x2="85" y2="457.3" stroke="#64748b" stroke-width="1" />
+  <text x="75" y="461.3" class="tick-label" text-anchor="end">5.0</text>
+  <line x1="85" y1="408.4" x2="605" y2="408.4" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="80" y1="408.4" x2="85" y2="408.4" stroke="#64748b" stroke-width="1" />
+  <text x="75" y="412.4" class="tick-label" text-anchor="end">7.5</text>
+  <line x1="85" y1="359.5" x2="605" y2="359.5" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="80" y1="359.5" x2="85" y2="359.5" stroke="#64748b" stroke-width="1" />
+  <text x="75" y="363.5" class="tick-label" text-anchor="end">10.0</text>
+  <line x1="85" y1="310.7" x2="605" y2="310.7" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="80" y1="310.7" x2="85" y2="310.7" stroke="#64748b" stroke-width="1" />
+  <text x="75" y="314.7" class="tick-label" text-anchor="end">12.5</text>
+  <line x1="85" y1="261.8" x2="605" y2="261.8" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="80" y1="261.8" x2="85" y2="261.8" stroke="#64748b" stroke-width="1" />
+  <text x="75" y="265.8" class="tick-label" text-anchor="end">15.0</text>
+  <line x1="85" y1="213.0" x2="605" y2="213.0" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="80" y1="213.0" x2="85" y2="213.0" stroke="#64748b" stroke-width="1" />
+  <text x="75" y="217.0" class="tick-label" text-anchor="end">17.5</text>
+  <line x1="85" y1="164.1" x2="605" y2="164.1" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="80" y1="164.1" x2="85" y2="164.1" stroke="#64748b" stroke-width="1" />
+  <text x="75" y="168.1" class="tick-label" text-anchor="end">20.0</text>
+  <line x1="156.7" y1="125" x2="156.7" y2="555" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="156.7" y1="555" x2="156.7" y2="560" stroke="#64748b" stroke-width="1" />
+  <text x="156.7" y="575" class="tick-label" text-anchor="middle">5</text>
+  <line x1="246.4" y1="125" x2="246.4" y2="555" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="246.4" y1="555" x2="246.4" y2="560" stroke="#64748b" stroke-width="1" />
+  <text x="246.4" y="575" class="tick-label" text-anchor="middle">10</text>
+  <line x1="336.0" y1="125" x2="336.0" y2="555" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="336.0" y1="555" x2="336.0" y2="560" stroke="#64748b" stroke-width="1" />
+  <text x="336.0" y="575" class="tick-label" text-anchor="middle">15</text>
+  <line x1="425.7" y1="125" x2="425.7" y2="555" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="425.7" y1="555" x2="425.7" y2="560" stroke="#64748b" stroke-width="1" />
+  <text x="425.7" y="575" class="tick-label" text-anchor="middle">20</text>
+  <line x1="515.3" y1="125" x2="515.3" y2="555" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="515.3" y1="555" x2="515.3" y2="560" stroke="#64748b" stroke-width="1" />
+  <text x="515.3" y="575" class="tick-label" text-anchor="middle">25</text>
+  <line x1="605.0" y1="125" x2="605.0" y2="555" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3" />
+  <line x1="605.0" y1="555" x2="605.0" y2="560" stroke="#64748b" stroke-width="1" />
+  <text x="605.0" y="575" class="tick-label" text-anchor="middle">30</text>
+  <line x1="85" y1="555" x2="605" y2="555" stroke="#94a3b8" stroke-width="1.5" />
+  <line x1="85" y1="125" x2="85" y2="555" stroke="#94a3b8" stroke-width="1.5" />
+  <text x="345.0" y="601" class="axis-label" text-anchor="middle">캐싱된 씬(Scene)의 개수 (n)</text>
+  <text x="26" y="340.0" class="axis-label" text-anchor="middle" transform="rotate(-90, 26, 340.0)">상대적 연산 횟수 (Operations)</text>
+  <polyline points="85.0,535.5 461.6,125.0" fill="none" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round" />
+  <polyline points="85.0,535.5 90.3,525.0 95.5,516.6 100.8,509.7 106.0,503.7 111.3,498.6 116.5,494.0 121.8,489.9 127.0,486.1 132.3,482.7 137.5,479.5 142.8,476.6 148.0,473.8 153.3,471.2 158.5,468.8 163.8,466.5 169.0,464.4 174.3,462.3 179.5,460.4 184.8,458.5 190.1,456.7 195.3,455.0 200.6,453.4 205.8,451.8 211.1,450.3 216.3,448.8 221.6,447.4 226.8,446.0 232.1,444.7 237.3,443.4 242.6,442.2 247.8,441.0 253.1,439.8 258.3,438.7 263.6,437.6 268.8,436.5 274.1,435.4 279.3,434.4 284.6,433.4 289.8,432.4 295.1,431.5 300.4,430.5 305.6,429.6 310.9,428.7 316.1,427.9 321.4,427.0 326.6,426.2 331.9,425.4 337.1,424.6 342.4,423.8 347.6,423.0 352.9,422.2 358.1,421.5 363.4,420.8 368.6,420.1 373.9,419.3 379.1,418.7 384.4,418.0 389.6,417.3 394.9,416.6 400.2,416.0 405.4,415.3 410.7,414.7 415.9,414.1 421.2,413.5 426.4,412.9 431.7,412.3 436.9,411.7 442.2,411.1 447.4,410.6 452.7,410.0 457.9,409.4 463.2,408.9 468.4,408.4 473.7,407.8 478.9,407.3 484.2,406.8 489.4,406.3 494.7,405.8 499.9,405.3 505.2,404.8 510.5,404.3 515.7,403.8 521.0,403.3 526.2,402.9 531.5,402.4 536.7,401.9 542.0,401.5 547.2,401.0 552.5,400.6 557.7,400.1 563.0,399.7 568.2,399.3 573.5,398.9 578.7,398.4 584.0,398.0 589.2,397.6 594.5,397.2 599.7,396.8 605.0,396.4" fill="none" stroke="#f59e0b" stroke-width="3.2" stroke-linecap="round" />
+  <polyline points="85.0,528.6 605.0,528.6" fill="none" stroke="#3b82f6" stroke-width="3.2" stroke-dasharray="8,5" />
+  <polyline points="85.0,535.5 605.0,535.5" fill="none" stroke="#10b981" stroke-width="3.8" stroke-linecap="round" />
+  <line x1="300" y1="215" x2="393.4" y2="199.3" stroke="#ef4444" stroke-width="1.8" marker-end="url(#arrow-red)" />
+  <rect x="130" y="193" width="170" height="44" rx="6" fill="#fef2f2" stroke="#ef4444" stroke-width="1.2" />
+  <text x="215" y="211" class="callout-red">이름/타입 일치 여부를 찾기 위해</text>
+  <text x="215" y="228" class="callout-red">전체 순차 탐색(Linear Scan) 필요</text>
+  <line x1="335" y1="467" x2="416.7" y2="533.5" stroke="#10b981" stroke-width="1.8" marker-end="url(#arrow-green)" />
+  <rect x="220" y="423" width="230" height="44" rx="6" fill="#ecfdf5" stroke="#10b981" stroke-width="1.3" />
+  <text x="335" y="441" class="callout-green">SceneID / Enum 키로 즉시 조회</text>
+  <text x="335" y="458" class="callout-green">(캐싱 시 GC 부하 제로, O(1) 전환)</text>
+  <rect x="97" y="137" width="335" height="114" rx="6" fill="#ffffff" fill-opacity="0.95" stroke="#cbd5e1" stroke-width="1" />
+  <line x1="111" y1="155" x2="141" y2="155" stroke="#10b981" stroke-width="3.2" />
+  <text x="151" y="159" class="legend-text">해시 맵 / 딕셔너리: O(1) [가장 추천]</text>
+  <line x1="111" y1="179" x2="141" y2="179" stroke="#3b82f6" stroke-width="3.2" stroke-dasharray="7,4" />
+  <text x="151" y="183" class="legend-text">스택 (이력/오버레이): O(1) 최상단 접근</text>
+  <line x1="111" y1="203" x2="141" y2="203" stroke="#f59e0b" stroke-width="3.2" />
+  <text x="151" y="207" class="legend-text">정렬 배열 / 트리 맵: O(log n)</text>
+  <line x1="111" y1="227" x2="141" y2="227" stroke="#ef4444" stroke-width="3.2" />
+  <text x="151" y="231" class="legend-text">비정렬 리스트 / 배열 순차 탐색: O(n)</text>
+  <text x="645" y="116" class="sec-title">자료구조별 Big-O 시간 복잡도 비교표</text>
+  <rect x="645" y="135" width="640" height="310" rx="6" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2" />
+  <path d="M 651 135 L 1279 135 Q 1285 135 1285 141 L 1285 181 L 645 181 L 645 141 Q 645 135 651 135 Z" fill="#1e293b" />
+  <text x="722.5" y="163" class="th-text">자료구조</text>
+  <text x="852.5" y="163" class="th-text">조회 / 전환</text>
+  <line x1="800" y1="135" x2="800" y2="445" stroke="#cbd5e1" stroke-width="1" />
+  <text x="950.0" y="163" class="th-text">삽입 / 캐싱</text>
+  <line x1="905" y1="135" x2="905" y2="445" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1040.0" y="163" class="th-text">삭제 / 언로드</text>
+  <line x1="995" y1="135" x2="995" y2="445" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1185.0" y="163" class="th-text">주요 게임 활용 사례</text>
+  <line x1="1085" y1="135" x2="1085" y2="445" stroke="#cbd5e1" stroke-width="1" />
+  <rect x="646" y="181" width="638" height="66" fill="#ecfdf5" />
+  <line x1="645" y1="181" x2="1285" y2="181" stroke="#cbd5e1" stroke-width="1" />
+  <text x="722.5" y="208" class="td-bold">해시 맵 / Dictionary</text>
+  <text x="722.5" y="228" class="td-sub">(Enum / 문자열 키)</text>
+  <line x1="800" y1="181" x2="800" y2="247" stroke="#cbd5e1" stroke-width="1" />
+  <text x="852.5" y="219" class="td-green">O(1)</text>
+  <line x1="905" y1="181" x2="905" y2="247" stroke="#cbd5e1" stroke-width="1" />
+  <text x="950.0" y="219" class="td-green">O(1)*</text>
+  <line x1="995" y1="181" x2="995" y2="247" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1040.0" y="219" class="td-green">O(1)</text>
+  <line x1="1085" y1="181" x2="1085" y2="247" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1185.0" y="208" class="td-use-green">메인 씬 캐시 풀 (Pool)</text>
+  <text x="1185.0" y="228" class="td-sub">(Title, Field, Battle 즉시 전환)</text>
+  <rect x="646" y="247" width="638" height="66" fill="#eff6ff" />
+  <line x1="645" y1="247" x2="1285" y2="247" stroke="#cbd5e1" stroke-width="1" />
+  <text x="722.5" y="274" class="td-bold">스택 (Stack)</text>
+  <text x="722.5" y="294" class="td-sub">(후입선출 LIFO)</text>
+  <line x1="800" y1="247" x2="800" y2="313" stroke="#cbd5e1" stroke-width="1" />
+  <text x="852.5" y="274" class="td-blue">O(1)</text>
+  <text x="852.5" y="294" class="td-sub">(최상단 Top)</text>
+  <line x1="905" y1="247" x2="905" y2="313" stroke="#cbd5e1" stroke-width="1" />
+  <text x="950.0" y="285" class="td-blue">O(1)</text>
+  <line x1="995" y1="247" x2="995" y2="313" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1040.0" y="285" class="td-blue">O(1)</text>
+  <line x1="1085" y1="247" x2="1085" y2="313" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1185.0" y="274" class="td-use">팝업 · 일시정지 · 서브 씬</text>
+  <text x="1185.0" y="294" class="td-sub">(Field → Battle 진입 후 복귀)</text>
+  <rect x="646" y="313" width="638" height="66" fill="#ffffff" />
+  <line x1="645" y1="313" x2="1285" y2="313" stroke="#cbd5e1" stroke-width="1" />
+  <text x="722.5" y="340" class="td-bold">동적 배열</text>
+  <text x="722.5" y="360" class="td-sub">(List / Vector)</text>
+  <line x1="800" y1="313" x2="800" y2="379" stroke="#cbd5e1" stroke-width="1" />
+  <text x="852.5" y="340" class="td-sub">ID 검색: O(n)</text>
+  <text x="852.5" y="360" class="td-sub">인덱스: O(1)</text>
+  <line x1="905" y1="313" x2="905" y2="379" stroke="#cbd5e1" stroke-width="1" />
+  <text x="950.0" y="351" class="td-sub">O(1)*</text>
+  <line x1="995" y1="313" x2="995" y2="379" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1040.0" y="351" class="td-sub">O(n)</text>
+  <line x1="1085" y1="313" x2="1085" y2="379" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1185.0" y="340" class="td-use">고정 Enum 인덱스 테이블</text>
+  <text x="1185.0" y="360" class="td-sub">(키가 0..N-1로 고정된 경우)</text>
+  <path d="M 646 379 L 1284 379 L 1284 439 Q 1284 444 1279 444 L 651 444 Q 646 444 646 439 Z" fill="#f8fafc" />
+  <line x1="645" y1="379" x2="1285" y2="379" stroke="#cbd5e1" stroke-width="1" />
+  <text x="722.5" y="406" class="td-bold">트리 맵 / 이진 탐색 트리</text>
+  <text x="722.5" y="426" class="td-sub">(std::map 등)</text>
+  <line x1="800" y1="379" x2="800" y2="445" stroke="#cbd5e1" stroke-width="1" />
+  <text x="852.5" y="417" class="td-sub">O(log n)</text>
+  <line x1="905" y1="379" x2="905" y2="445" stroke="#cbd5e1" stroke-width="1" />
+  <text x="950.0" y="417" class="td-sub">O(log n)</text>
+  <line x1="995" y1="379" x2="995" y2="445" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1040.0" y="417" class="td-sub">O(log n)</text>
+  <line x1="1085" y1="379" x2="1085" y2="445" stroke="#cbd5e1" stroke-width="1" />
+  <text x="1185.0" y="406" class="td-use">정렬된 씬 키 관리</text>
+  <text x="1185.0" y="426" class="td-sub">(일반 게임 루프에선 비효율적)</text>
+  <rect x="645" y="469" width="640" height="136" rx="8" fill="#ffffff" stroke="#94a3b8" stroke-width="1.3" />
+  <text x="663" y="495" class="box-title">최적의 하이브리드 아키텍처 (씬 캐싱 풀 + 상태 히스토리 스택)</text>
+  <text x="663" y="519" class="box-text">1. Dictionary&lt;SceneType, Scene&gt; (캐시 풀): Title / Field / Battle 씬을 미리 생성해 재사용 (O(1)).</text>
+  <text x="679" y="539" class="box-text">→ 반복적인 객체 생성·파괴로 인한 메모리 단편화 및 가비지 컬렉션(GC) 스파이크를 원천 방지합니다.</text>
+  <text x="663" y="565" class="box-text">2. Stack&lt;Scene&gt; (상태 보존): FieldScene 위에 BattleScene을 Push하고, 전투 종료 후 Pop으로 복귀 (O(1)).</text>
+  <text x="679" y="585" class="box-text">→ 에셋을 다시 로딩하지 않고도 기존 필드(몬스터·플레이어 위치) 상태를 즉시 이어서 진행합니다.</text>
+  <text x="85" y="658" class="footnote">* 분할 상환(Amortized) O(1): 동적 배열 재할당 및 해시 충돌 해결 비용을 반영한 평균 시간 복잡도입니다. 고정 배열 직접 인덱싱(Scene[enumIndex])은 최소 메모리로 순수 O(1)을 보장합니다.</text>
+</svg>

@@ -12,6 +12,7 @@
 
 | 날짜 | 한 일 | 작성 문서 | PR |
 |---|---|---|---|
+| 2026-12-02 | 장면전환 | [포켓몬스터분석](MyEngine/ConsoleEngine/docs/CHANGELOG.md) | [#1](____) |
 | 2026-12-01 | 콘솔엔진 | [인풋기능추가](MyEngine/ConsoleEngine/docs/CHANGELOG.md) | [#1](____) |
 | 2026-12-01 | 플랫포머 게임분석 | [게임분석](Docs/게임분석실습/플랫포머/game-analysis.md) | [#1](____) |
 | 2026-11-30 | 테트리스 게임분석 | [게임분석](Docs/게임분석실습/테트리스분석/tetris-analysis.md) | [#1](____) |
