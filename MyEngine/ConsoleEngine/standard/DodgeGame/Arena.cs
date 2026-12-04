@@ -1,14 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-
-namespace DodgeGame
+﻿// 피하기 게임의 판 크기 (규칙 1: 30×20칸)
+static class Arena
 {
-    static class Arena
-    {
-        public const int Width = 30;
-        public const int Height = 20;
-    }
+    public const int Width = 30;
+    public const int Height = 20;
 }

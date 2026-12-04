@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ConsoleEngine")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+47e7c4a6ffda5798d7c28209b9d1cc9f0e8cd61e")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+345d7896cd8e49b5523fa4f8dab3574e90908f52")]
 [assembly: System.Reflection.AssemblyProductAttribute("ConsoleEngine")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ConsoleEngine")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

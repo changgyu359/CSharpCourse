@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>탑다운 슈팅 - Depth Buffer (2.5D Z-정렬) & UI 시뮬레이터</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #0d1117;
+    color: #e6edf3;
+    font-family: 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+  }
+
+  #control-bar {
+    background: #161b22;
+    border-bottom: 1px solid #30363d;
+    padding: 8px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 100;
+  }
+  .control-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .group-label {
+    font-size: 12px;
+    font-weight: bold;
+    color: #8b949e;
+    margin-right: 3px;
+  }
+  button {
+    background: #21262d;
+    color: #c9d1d9;
+    border: 1px solid #30363d;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  button:hover { background: #30363d; }
+  button.active {
+    background: #1f6feb;
+    color: #ffffff;
+    border-color: #388bfd;
+    font-weight: bold;
+  }
+  #btn-depth.active {
+    background: #8957e5;
+    border-color: #a371f7;
+  }
+
+  #game-wrapper {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  body.mode-raster canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  body.mode-raster #non-diegetic-hud {
+    font-family: 'Courier New', monospace;
+    letter-spacing: 1px;
+  }
+  body.mode-raster .hud-box {
+    border-radius: 0px !important;
+    border-width: 3px !important;
+    box-shadow: 4px 4px 0px #000 !important;
+    background: #111 !important;
+  }
+  body.mode-raster .bar-fill {
+    background-image: repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 6px,
+      rgba(0,0,0,0.5) 6px,
+      rgba(0,0,0,0.5) 8px
+    );
+  }
+
+  /* 1. 비디제틱 HUD */
+  #non-diegetic-hud {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    padding: 16px;
+    display: none;
+  }
+  body.ui-non-diegetic #non-diegetic-hud { display: block; }
+
+  .hud-box {
+    background: rgba(13, 17, 23, 0.82);
+    border: 1px solid rgba(88, 166, 255, 0.35);
+    border-radius: 8px;
+    padding: 10px 14px;
+    backdrop-filter: blur(4px);
+    position: absolute;
+  }
+
+  #hud-top-left { top: 16px; left: 16px; width: 240px; }
+  .stat-row { margin-bottom: 6px; font-size: 13px; display: flex; justify-content: space-between; }
+  .bar-bg { width: 100%; height: 10px; background: #21262d; border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+  .bar-fill { height: 100%; transition: width 0.1s; }
+  #hp-bar { background: #f85149; width: 100%; }
+  #xp-bar { background: #a371f7; width: 0%; }
+
+  #hud-top-right { top: 16px; right: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+  #minimap-container {
+    width: 140px; height: 140px;
+    background: rgba(10, 14, 20, 0.9);
+    border: 2px solid #388bfd;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  #fps-counter { font-size: 12px; color: #3fb950; font-weight: bold; }
+
+  #hud-bottom-left { bottom: 16px; left: 16px; width: 250px; }
+  .quest-title { font-size: 12px; color: #58a6ff; font-weight: bold; margin-bottom: 4px; }
+  .quest-desc { font-size: 13px; color: #e6edf3; }
+
+  #hud-bottom-right { bottom: 16px; right: 16px; text-align: right; min-width: 190px; }
+  .ammo-text { font-size: 24px; font-weight: bold; color: #79c0ff; }
+  .sub-stats { font-size: 13px; color: #e3b341; margin-top: 4px; }
+
+  /* 4. 메타 UI 오버레이 */
+  #meta-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: none;
+    transition: box-shadow 0.2s, filter 0.2s;
+  }
+  body.ui-meta #meta-overlay { display: block; }
+
+  #controls-hint {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.72);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 12px;
+    color: #c9d1d9;
+    pointer-events: none;
+    border: 1px solid #30363d;
+  }
+</style>
+</head>
+<body class="mode-vector ui-non-diegetic">
+
+  <div id="control-bar">
+    <div class="control-group">
+      <span class="group-label">렌더링:</span>
+      <button id="btn-vector" class="active" onclick="setRenderMode('vector')">벡터 (선명)</button>
+      <button id="btn-raster" onclick="setRenderMode('raster')">래스터 (도트)</button>
+    </div>
+
+    <div class="control-group">
+      <span class="group-label">UI 방식:</span>
+      <button id="btn-ui-non-diegetic" class="active" onclick="setUIMode('non-diegetic')">1. 비디제틱</button>
+      <button id="btn-ui-spatial" onclick="setUIMode('spatial')">2. 공간형</button>
+      <button id="btn-ui-diegetic" onclick="setUIMode('diegetic')">3. 디제틱</button>
+      <button id="btn-ui-meta" onclick="setUIMode('meta')">4. 메타</button>
+    </div>
+
+    <div class="control-group">
+      <span class="group-label">깊이 버퍼 (Z-Buffer):</span>
+      <button id="btn-depth" onclick="toggleDepthView()">👁️ 뎁스 맵 보기: OFF</button>
+    </div>
+  </div>
+
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="non-diegetic-hud">
+      <div id="hud-top-left" class="hud-box">
+        <div class="stat-row"><span>체력 (HP)</span><span id="nd-hp-text">100 / 100</span></div>
+        <div class="bar-bg"><div id="hp-bar" class="bar-fill"></div></div>
+        <div class="stat-row"><span>경험치 (LV.<span id="nd-lv">1</span>)</span><span id="nd-xp-text">0%</span></div>
+        <div class="bar-bg" style="margin-bottom:0;"><div id="xp-bar" class="bar-fill"></div></div>
+      </div>
+
+      <div id="hud-top-right">
+        <div class="hud-box" style="padding:4px 10px;">
+          <span id="fps-counter">FPS: 60</span>
+        </div>
+        <div id="minimap-container">
+          <canvas id="minimapCanvas" width="140" height="140"></canvas>
+        </div>
+      </div>
+
+      <div id="hud-bottom-left" class="hud-box">
+        <div class="quest-title">▶ 진행 중인 퀘스트</div>
+        <div class="quest-desc" id="nd-quest">적 처치: 0 / 5</div>
+      </div>
+
+      <div id="hud-bottom-right" class="hud-box">
+        <div class="ammo-text" id="nd-ammo">30 / 30</div>
+        <div class="sub-stats">
+          점수: <span id="nd-score">0</span> &nbsp;|&nbsp; 골드: <span id="nd-gold">0</span>G
+        </div>
+      </div>
+    </div>
+
+    <div id="meta-overlay"></div>
+
+    <div id="controls-hint">
+      🖱️ <b>마우스 이동:</b> 조준/이동 &nbsp;|&nbsp; <b>좌클릭:</b> 사격 &nbsp;|&nbsp; <b>우클릭/R:</b> 재장전 &nbsp;|&nbsp; <b>Space:</b> 점프 (Z축 높이/깊이 변화)
+    </div>
+  </div>
+
+<script>
+// ==========================================
+// 1. 상태 및 설정 변수
+// ==========================================
+let renderMode = 'vector';
+let uiMode = 'non-diegetic';
+let showDepthBuffer = false; // 깊이 버퍼 시각화 토글
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const miniCanvas = document.getElementById('minimapCanvas');
+const miniCtx = miniCanvas.getContext('2d');
+
+// 래스터 모드용 오프스크린 캔버스
+const lowResCanvas = document.createElement('canvas');
+const lowResCtx = lowResCanvas.getContext('2d');
+const PIXEL_SCALE = 3;
+
+// 소프트웨어 Depth Buffer (Z-Buffer) 전용 오프스크린 버퍼
+const depthCanvas = document.createElement('canvas');
+const depthCtx = depthCanvas.getContext('2d');
+
+const WORLD_SIZE = 1600;
+
+// 투명도 처리된 적 스프라이트 로드
+const enemyImg = new Image();
+enemyImg.src = "data:image/png;base64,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";
+
+const player = {
+  x: WORLD_SIZE / 2,
+  y: WORLD_SIZE / 2,
+  z: 0,      // 바닥으로부터의 높이 (점프 시 상승)
+  vz: 0,
+  height: 42, // 캐릭터의 3D 높이 볼륨
+  radius: 18,
+  angle: 0,
+  hp: 100,
+  maxHp: 100,
+  ammo: 30,
+  maxAmmo: 30,
+  reloading: false,
+  reloadTimer: 0,
+  xp: 0,
+  maxXp: 100,
+  level: 1,
+  gold: 0,
+  score: 0,
+  questKills: 0,
+  questTarget: 5,
+  hitFlash: 0,
+  levelUpFlash: 0
+};
+
+const mouse = { x: 0, y: 0, worldX: 0, worldY: 0, down: false };
+let bullets = [];
+let enemies = [];
+let drops = [];
+let particles = [];
+let pillars = []; // 2.5D 깊이감을 극대화하는 입체 기둥/엄폐물
+
+// 월드 내 입체 기둥 배치 (캐릭터가 기둥 앞을 지날 때와 뒤를 지날 때 Depth Buffer로 가려짐)
+const pillarCoords = [
+  { x: 600, y: 600, w: 64, d: 64, h: 110 },
+  { x: 1000, y: 620, w: 64, d: 64, h: 130 },
+  { x: 620, y: 1020, w: 72, d: 72, h: 95 },
+  { x: 1020, y: 980, w: 64, d: 64, h: 120 },
+  { x: 800, y: 520, w: 56, d: 56, h: 85 },
+  { x: 800, y: 1080, w: 56, d: 56, h: 105 },
+  { x: 480, y: 800, w: 64, d: 64, h: 115 },
+  { x: 1120, y: 800, w: 64, d: 64, h: 115 }
+];
+pillarCoords.forEach(p => pillars.push(p));
+
+let lastTime = performance.now();
+let fps = 60;
+let frameCount = 0;
+let fpsTimer = 0;
+
+function setRenderMode(mode) {
+  renderMode = mode;
+  document.body.classList.remove('mode-vector', 'mode-raster');
+  document.body.classList.add(`mode-${mode}`);
+  document.getElementById('btn-vector').classList.toggle('active', mode === 'vector');
+  document.getElementById('btn-raster').classList.toggle('active', mode === 'raster');
+}
+
+function setUIMode(mode) {
+  uiMode = mode;
+  document.body.classList.remove('ui-non-diegetic', 'ui-spatial', 'ui-diegetic', 'ui-meta');
+  document.body.classList.add(`ui-${mode}`);
+  ['non-diegetic', 'spatial', 'diegetic', 'meta'].forEach(m => {
+    document.getElementById(`btn-ui-${m}`).classList.toggle('active', m === mode);
+  });
+}
+
+function toggleDepthView() {
+  showDepthBuffer = !showDepthBuffer;
+  const btn = document.getElementById('btn-depth');
+  btn.classList.toggle('active', showDepthBuffer);
+  btn.textContent = showDepthBuffer ? '👁️ 뎁스 맵 보기: ON (Z-버퍼)' : '👁️ 뎁스 맵 보기: OFF';
+}
+
+function resize() {
+  const wrapper = document.getElementById('game-wrapper');
+  canvas.width = wrapper.clientWidth;
+  canvas.height = wrapper.clientHeight;
+  lowResCanvas.width = Math.floor(canvas.width / PIXEL_SCALE);
+  lowResCanvas.height = Math.floor(canvas.height / PIXEL_SCALE);
+  depthCanvas.width = canvas.width;
+  depthCanvas.height = canvas.height;
+}
+window.addEventListener('resize', resize);
+resize();
+
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) mouse.down = true;
+  if (e.button === 2) reloadWeapon();
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0) mouse.down = false;
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('keydown', e => {
+  if (e.key === 'r' || e.key === 'R') reloadWeapon();
+  if (e.code === 'Space' && player.z === 0) {
+    player.vz = 320; // Z축 점프
+  }
+});
+
+function reloadWeapon() {
+  if (player.reloading || player.ammo === player.maxAmmo) return;
+  player.reloading = true;
+  player.reloadTimer = 1.0;
+}
+
+let shootCooldown = 0;
+let spawnTimer = 0;
+
+function spawnEnemy() {
+  const angle = Math.random() * Math.PI * 2;
+  const dist = 420 + Math.random() * 240;
+  enemies.push({
+    x: Math.max(50, Math.min(WORLD_SIZE - 50, player.x + Math.cos(angle) * dist)),
+    y: Math.max(50, Math.min(WORLD_SIZE - 50, player.y + Math.sin(angle) * dist)),
+    z: 0,
+    height: 44,
+    radius: 20,
+    hp: 30,
+    maxHp: 30,
+    speed: 110 + Math.random() * 40,
+    facingLeft: false,
+    animTime: Math.random() * 10
+  });
+}
+
+for (let i = 0; i < 6; i++) spawnEnemy();
+
+function update(dt) {
+  const camX = player.x - canvas.width / 2;
+  const camY = player.y - canvas.height / 2;
+
+  mouse.worldX = mouse.x + camX;
+  mouse.worldY = mouse.y + camY + player.z * 0.6;
+
+  // 플레이어 Z축 점프 물리
+  if (player.z > 0 || player.vz !== 0) {
+    player.z += player.vz * dt;
+    player.vz -= 980 * dt;
+    if (player.z <= 0) {
+      player.z = 0;
+      player.vz = 0;
+    }
+  }
+
+  const dx = mouse.worldX - player.x;
+  const dy = mouse.worldY - player.y;
+  const distToMouse = Math.hypot(dx, dy);
+  player.angle = Math.atan2(dy, dx);
+
+  if (distToMouse > 45) {
+    const moveSpeed = 220;
+    let nextX = player.x + (dx / distToMouse) * moveSpeed * dt;
+    let nextY = player.y + (dy / distToMouse) * moveSpeed * dt;
+
+    // 기둥 바닥 충돌 처리 (점프해서 높이 뛰어넘으면 통과 가능!)
+    let blocked = false;
+    for (const p of pillars) {
+      if (player.z < p.h * 0.6) {
+        if (Math.abs(nextX - p.x) < p.w / 2 + player.radius * 0.7 &&
+            Math.abs(nextY - p.y) < p.d / 2 + player.radius * 0.7) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+    if (!blocked) {
+      player.x = Math.max(player.radius, Math.min(WORLD_SIZE - player.radius, nextX));
+      player.y = Math.max(player.radius, Math.min(WORLD_SIZE - player.radius, nextY));
+    }
+  }
+
+  if (player.reloading) {
+    player.reloadTimer -= dt;
+    if (player.reloadTimer <= 0) {
+      player.ammo = player.maxAmmo;
+      player.reloading = false;
+    }
+  }
+
+  shootCooldown -= dt;
+  if (mouse.down && shootCooldown <= 0 && !player.reloading) {
+    if (player.ammo > 0) {
+      player.ammo--;
+      shootCooldown = 0.12;
+      const gunTipX = player.x + Math.cos(player.angle) * 26;
+      const gunTipY = player.y + Math.sin(player.angle) * 26;
+      bullets.push({
+        x: gunTipX,
+        y: gunTipY,
+        z: player.z + 18, // 총구 높이(Z)에서 발사
+        vx: Math.cos(player.angle) * 740,
+        vy: Math.sin(player.angle) * 740,
+        life: 1.2
+      });
+      if (player.ammo === 0) reloadWeapon();
+    }
+  }
+
+  // 총알 이동 및 기둥 충돌
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.life -= dt;
+
+    let hitPillar = false;
+    for (const p of pillars) {
+      if (b.z < p.h && Math.abs(b.x - p.x) < p.w / 2 && Math.abs(b.y - p.y) < p.d / 2) {
+        hitPillar = true;
+        createParticles(b.x, b.y, b.z, '#79c0ff', 4);
+        break;
+      }
+    }
+    if (b.life <= 0 || hitPillar) bullets.splice(i, 1);
+  }
+
+  spawnTimer -= dt;
+  if (spawnTimer <= 0 && enemies.length < 12) {
+    spawnEnemy();
+    spawnTimer = 1.8;
+  }
+
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    e.animTime += dt * 12;
+    // 적도 살짝 통통 튀며 달리는 Z 높이 연출
+    e.z = Math.abs(Math.sin(e.animTime)) * 8;
+
+    const ex = player.x - e.x;
+    const ey = player.y - e.y;
+    const edist = Math.hypot(ex, ey);
+    if (edist > 0) {
+      e.facingLeft = ex < 0;
+      e.x += (ex / edist) * e.speed * dt;
+      e.y += (ey / edist) * e.speed * dt;
+    }
+
+    if (edist < player.radius + e.radius && Math.abs(player.z - e.z) < 30) {
+      player.hp = Math.max(0, player.hp - 25 * dt);
+      player.hitFlash = 0.3;
+      if (player.hp <= 0) {
+        player.hp = player.maxHp;
+        player.score = Math.max(0, player.score - 50);
+      }
+    }
+
+    for (let j = bullets.length - 1; j >= 0; j--) {
+      const b = bullets[j];
+      if (Math.hypot(b.x - e.x, b.y - e.y) < e.radius + 8 && Math.abs(b.z - (e.z + 20)) < 28) {
+        e.hp -= 15;
+        bullets.splice(j, 1);
+        createParticles(b.x, b.y, b.z, '#58a6ff', 6);
+        if (e.hp <= 0) {
+          player.score += 100;
+          player.questKills++;
+          if (player.questKills >= player.questTarget) {
+            player.questKills = 0;
+            player.questTarget += 2;
+            player.gold += 50;
+            player.levelUpFlash = 0.8;
+          }
+          drops.push({ x: e.x - 10, y: e.y, z: 6, type: 'gold', val: 15, phase: Math.random() * 6 });
+          drops.push({ x: e.x + 10, y: e.y, z: 6, type: 'xp', val: 25, phase: Math.random() * 6 });
+          createParticles(e.x, e.y, 20, '#ffa657', 14);
+          enemies.splice(i, 1);
+        }
+        break;
+      }
+    }
+  }
+
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    d.phase += dt * 4;
+    d.z = 8 + Math.sin(d.phase) * 5;
+    const dist = Math.hypot(player.x - d.x, player.y - d.y);
+    if (dist < 110) {
+      d.x += ((player.x - d.x) / dist) * 280 * dt;
+      d.y += ((player.y - d.y) / dist) * 280 * dt;
+    }
+    if (dist < player.radius + 12) {
+      if (d.type === 'gold') player.gold += d.val;
+      if (d.type === 'xp') {
+        player.xp += d.val;
+        if (player.xp >= player.maxXp) {
+          player.xp -= player.maxXp;
+          player.level++;
+          player.maxXp = Math.floor(player.maxXp * 1.2);
+          player.hp = player.maxHp;
+          player.levelUpFlash = 1.0;
+        }
+      }
+      drops.splice(i, 1);
+    }
+  }
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z = Math.max(0, p.z + p.vz * dt);
+    p.vz -= 300 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  if (player.hitFlash > 0) player.hitFlash -= dt;
+  if (player.levelUpFlash > 0) player.levelUpFlash -= dt;
+
+  updateHUD();
+}
+
+function createParticles(x, y, z, color, count) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 40 + Math.random() * 120;
+    particles.push({
+      x, y, z,
+      vx: Math.cos(a) * s,
+      vy: Math.sin(a) * s,
+      vz: 60 + Math.random() * 100,
+      life: 0.4,
+      color
+    });
+  }
+}
+
+function updateHUD() {
+  if (uiMode === 'non-diegetic') {
+    document.getElementById('nd-hp-text').textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
+    document.getElementById('hp-bar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+    document.getElementById('nd-lv').textContent = player.level;
+    const xpPct = Math.floor((player.xp / player.maxXp) * 100);
+    document.getElementById('nd-xp-text').textContent = `${xpPct}%`;
+    document.getElementById('xp-bar').style.width = `${xpPct}%`;
+
+    document.getElementById('fps-counter').textContent = `FPS: ${fps} | Z-BUF`;
+    document.getElementById('nd-quest').textContent = `적 처치: ${player.questKills} / ${player.questTarget}`;
+    document.getElementById('nd-ammo').textContent = player.reloading ? '재장전 중...' : `${player.ammo} / ${player.maxAmmo}`;
+    document.getElementById('nd-score').textContent = player.score;
+    document.getElementById('nd-gold').textContent = player.gold;
+
+    drawMinimap();
+  }
+
+  const metaOverlay = document.getElementById('meta-overlay');
+  if (uiMode === 'meta') {
+    const hpRatio = player.hp / player.maxHp;
+    const redAlpha = Math.max(0, (1 - hpRatio) * 0.75 + (player.hitFlash > 0 ? 0.3 : 0));
+    const goldGlow = player.levelUpFlash > 0 ? `inset 0 0 80px rgba(255, 215, 0, ${player.levelUpFlash * 0.8})` : '';
+    const damageVignette = `inset 0 0 ${60 + (1 - hpRatio) * 120}px rgba(220, 20, 20, ${redAlpha})`;
+    metaOverlay.style.boxShadow = goldGlow ? `${damageVignette}, ${goldGlow}` : damageVignette;
+
+    const ammoRatio = player.ammo / player.maxAmmo;
+    canvas.style.filter = ammoRatio < 0.25 ? `grayscale(${(0.25 - ammoRatio) * 3})` : 'none';
+  } else {
+    metaOverlay.style.boxShadow = 'none';
+    canvas.style.filter = 'none';
+  }
+}
+
+function drawMinimap() {
+  miniCtx.fillStyle = '#090d16';
+  miniCtx.fillRect(0, 0, 140, 140);
+  const scale = 140 / WORLD_SIZE;
+
+  // 기둥 표시
+  miniCtx.fillStyle = '#484f58';
+  pillars.forEach(p => {
+    miniCtx.fillRect((p.x - p.w/2) * scale, (p.y - p.d/2) * scale, p.w * scale, p.d * scale);
+  });
+
+  miniCtx.fillStyle = '#f85149';
+  enemies.forEach(e => {
+    miniCtx.fillRect(e.x * scale - 2, e.y * scale - 2, 4, 4);
+  });
+
+  miniCtx.fillStyle = '#e3b341';
+  drops.forEach(d => {
+    miniCtx.fillRect(d.x * scale - 1.5, d.y * scale - 1.5, 3, 3);
+  });
+
+  miniCtx.fillStyle = '#58a6ff';
+  miniCtx.beginPath();
+  miniCtx.arc(player.x * scale, player.y * scale, 4, 0, Math.PI * 2);
+  miniCtx.fill();
+}
+
+// ==========================================
+// 2. Depth Buffer (Z-Buffer) 기반 2.5D 렌더링
+// ==========================================
+// 깊이(Depth) 계산 공식:
+// 화면 아래쪽(Y가 클수록) + 지면 위 높이(Z가 클수록) 카메라에 가까워짐(Depth 값이 작아짐)
+function computeDepthValue(worldY, zHeight, camY, viewH) {
+  const screenY = worldY - camY;
+  // 0.0 (가장 가까움/흰색) ~ 1.0 (가장 멀음/검은색)
+  const rawDepth = 1.0 - ((screenY + zHeight * 0.85) / (viewH + 300));
+  return Math.max(0.05, Math.min(0.98, rawDepth));
+}
+
+function depthToGray(depthVal) {
+  // 가까울수록 밝은 흰색(255), 멀수록 어두운 검정(15) - 표준 Z-Buffer 시각화
+  const v = Math.floor((1.0 - depthVal) * 240) + 15;
+  return `rgb(${v},${v},${v})`;
+}
+
+function render() {
+  const isRaster = renderMode === 'raster';
+  const targetCtx = isRaster ? lowResCtx : ctx;
+  const w = isRaster ? lowResCanvas.width : canvas.width;
+  const h = isRaster ? lowResCanvas.height : canvas.height;
+  const scale = isRaster ? (1 / PIXEL_SCALE) : 1;
+
+  const camX = player.x - canvas.width / 2;
+  const camY = player.y - canvas.height / 2;
+
+  targetCtx.save();
+  // 배경 (Depth Map 모드일 때는 가장 먼 깊이인 어두운 검정)
+  targetCtx.fillStyle = showDepthBuffer ? '#0a0a0a' : '#121820';
+  targetCtx.fillRect(0, 0, w, h);
+  targetCtx.scale(scale, scale);
+  targetCtx.translate(-camX, -camY);
+
+  // 1. 바닥 그리드 (원근감 있는 Y축 틸트 그리드)
+  drawWorldFloor(targetCtx, camY, canvas.height);
+
+  // 2. 모든 렌더 오브젝트를 Depth Buffer 큐(Render Queue)에 등록
+  // 각 오브젝트는 바닥 기준 Y + Z 높이를 기준으로 실시간 Z-Sorting(깊이 정렬)됨
+  const renderQueue = [];
+
+  // (A) 입체 기둥 (Pillars) 등록
+  pillars.forEach(p => {
+    // 기둥의 앞면 하단(p.y + p.d/2)이 깊이 기준점
+    const sortKey = (p.y + p.d / 2);
+    renderQueue.push({
+      sortKey,
+      depth: computeDepthValue(sortKey, p.h * 0.5, camY, canvas.height),
+      draw: (c, isDepth) => drawPillar25D(c, p, isDepth, camY, canvas.height)
+    });
+  });
+
+  // (B) 드랍 아이템 등록
+  drops.forEach(d => {
+    renderQueue.push({
+      sortKey: d.y,
+      depth: computeDepthValue(d.y, d.z, camY, canvas.height),
+      draw: (c, isDepth) => drawDrop25D(c, d, isDepth, camY, canvas.height)
+    });
+  });
+
+  // (C) 적 캐릭터 등록
+  enemies.forEach(e => {
+    renderQueue.push({
+      sortKey: e.y,
+      depth: computeDepthValue(e.y, e.z + e.height * 0.5, camY, canvas.height),
+      draw: (c, isDepth) => drawEnemy25D(c, e, isDepth, camY, canvas.height)
+    });
+  });
+
+  // (D) 총알 등록
+  bullets.forEach(b => {
+    renderQueue.push({
+      sortKey: b.y,
+      depth: computeDepthValue(b.y, b.z, camY, canvas.height),
+      draw: (c, isDepth) => drawBullet25D(c, b, isDepth, camY, canvas.height)
+    });
+  });
+
+  // (E) 파티클 등록
+  particles.forEach(pt => {
+    renderQueue.push({
+      sortKey: pt.y,
+      depth: computeDepthValue(pt.y, pt.z, camY, canvas.height),
+      draw: (c, isDepth) => {
+        const projY = pt.y - pt.z * 0.65;
+        if (isDepth) {
+          c.fillStyle = depthToGray(computeDepthValue(pt.y, pt.z, camY, canvas.height));
+        } else {
+          c.fillStyle = pt.color;
+        }
+        c.fillRect(pt.x - 2.5, projY - 2.5, 5, 5);
+      }
+    });
+  });
+
+  // (F) 플레이어 등록
+  renderQueue.push({
+    sortKey: player.y,
+    depth: computeDepthValue(player.y, player.z + player.height * 0.5, camY, canvas.height),
+    draw: (c, isDepth) => drawPlayer25D(c, isDepth, camY, canvas.height)
+  });
+
+  // 3. Depth Buffer Z-정렬 실행 (멀리 있는 객체부터 가까운 객체 순으로 화가 알고리즘 + 깊이 오클루전)
+  renderQueue.sort((a, b) => a.sortKey - b.sortKey);
+
+  // 모든 객체 렌더링
+  for (const item of renderQueue) {
+    item.draw(targetCtx, showDepthBuffer);
+  }
+
+  // 4. 공간형 UI / 메타 월드 연출 (일반 모드일 때만 표시)
+  if (!showDepthBuffer) {
+    if (uiMode === 'spatial') drawSpatialUI(targetCtx);
+    if (uiMode === 'meta') drawMetaWorldCues(targetCtx);
+  }
+
+  targetCtx.restore();
+
+  if (isRaster) {
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(lowResCanvas, 0, 0, canvas.width, canvas.height);
+  }
+
+  // Depth Buffer 활성화 시 화면 상단 안내 워터마크 및 원근 안개(Depth Fog) 오버레이
+  if (showDepthBuffer) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(137, 87, 229, 0.85)';
+    ctx.fillRect(canvas.width / 2 - 195, 14, 390, 28);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('DEPTH BUFFER (Z-BUFFER): 밝을수록 카메라와 가까움 (NEAR)', canvas.width / 2, 32);
+    ctx.restore();
+  } else {
+    // 일반 모드일 때 Depth Buffer 기반 원근 대기 안개(Atmospheric Depth Fog) 및 비네팅 효과 부여
+    const depthFog = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    depthFog.addColorStop(0, 'rgba(10, 16, 28, 0.38)');   // 화면 상단(원거리) 어둡고 깊은 안개
+    depthFog.addColorStop(0.5, 'rgba(10, 16, 28, 0.0)');  // 중앙 선명
+    depthFog.addColorStop(1, 'rgba(20, 35, 55, 0.18)');   // 화면 하단(근거리) 입체감 강조
+    ctx.fillStyle = depthFog;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function drawWorldFloor(c, camY, viewH) {
+  const step = 80;
+  if (showDepthBuffer) {
+    // 바닥 타일마다 깊이(Z) 그라데이션 렌더링
+    for (let y = 0; y < WORLD_SIZE; y += step) {
+      const d = computeDepthValue(y + step / 2, 0, camY, viewH);
+      c.fillStyle = depthToGray(d);
+      c.fillRect(0, y, WORLD_SIZE, step + 1);
+    }
+    return;
+  }
+
+  // 일반 모드 바닥 그리드
+  c.strokeStyle = '#1f2937';
+  c.lineWidth = 1;
+  for (let x = 0; x <= WORLD_SIZE; x += step) {
+    c.beginPath(); c.moveTo(x, 0); c.lineTo(x, WORLD_SIZE); c.stroke();
+  }
+  for (let y = 0; y <= WORLD_SIZE; y += step) {
+    c.beginPath(); c.moveTo(0, y); c.lineTo(WORLD_SIZE, y); c.stroke();
+  }
+  c.strokeStyle = '#f85149';
+  c.lineWidth = 4;
+  c.strokeRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+}
+
+// ==========================================
+// 2.5D 입체 기둥 (기둥 앞/뒤 가림 효과 및 높이 깊이감)
+// ==========================================
+function drawPillar25D(c, p, isDepth, camY, viewH) {
+  const left = p.x - p.w / 2;
+  const top = p.y - p.d / 2;
+  const bottom = p.y + p.d / 2;
+  const hOffset = p.h * 0.65; // Z 높이에 따른 Y 투영 오프셋
+
+  if (isDepth) {
+    // 기둥 앞면(가까운 면)과 윗면(가장 높은 Z)의 깊이값을 명암으로 표현
+    const frontDepth = computeDepthValue(bottom, p.h * 0.4, camY, viewH);
+    const topDepth = computeDepthValue(p.y, p.h, camY, viewH);
+
+    // 앞면
+    c.fillStyle = depthToGray(frontDepth);
+    c.fillRect(left, bottom - hOffset, p.w, hOffset);
+    // 윗면 (높이 Z가 더 높으므로 더 밝게 표현됨)
+    c.fillStyle = depthToGray(topDepth);
+    c.fillRect(left, top - hOffset, p.w, p.d);
+    c.strokeStyle = '#000';
+    c.lineWidth = 1;
+    c.strokeRect(left, top - hOffset, p.w, p.d);
+    return;
+  }
+
+  // 바닥 접지 그림자 (Ambient Occlusion)
+  c.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  c.fillRect(left - 6, top + 6, p.w + 14, p.d + 10);
+
+  // 기둥 앞면 (입체 벽면)
+  const wallGrad = c.createLinearGradient(0, bottom - hOffset, 0, bottom);
+  wallGrad.addColorStop(0, '#30363d');
+  wallGrad.addColorStop(1, '#161b22');
+  c.fillStyle = wallGrad;
+  c.fillRect(left, bottom - hOffset, p.w, hOffset);
+  c.strokeStyle = '#484f58';
+  c.lineWidth = 1.5;
+  c.strokeRect(left, bottom - hOffset, p.w, hOffset);
+
+  // 기둥 윗면 (지붕면)
+  c.fillStyle = '#484f58';
+  c.fillRect(left, top - hOffset, p.w, p.d);
+  c.strokeStyle = '#8b949e';
+  c.lineWidth = 1.5;
+  c.strokeRect(left, top - hOffset, p.w, p.d);
+}
+
+// ==========================================
+// 2.5D 플레이어 (접지 그림자 + Z축 높이 투영 + 입체 실린더)
+// ==========================================
+function drawPlayer25D(c, isDepth, camY, viewH) {
+  const projY = player.y - player.z * 0.65;
+  const bodyH = 22; // 2.5D 입체 두께
+
+  if (isDepth) {
+    const d = computeDepthValue(player.y, player.z + player.height, camY, viewH);
+    c.fillStyle = depthToGray(d);
+    c.beginPath();
+    c.arc(player.x, projY - bodyH * 0.5, player.radius + 2, 0, Math.PI * 2);
+    c.fill();
+    return;
+  }
+
+  // 1. 바닥 접지 그림자 (점프해서 Z가 높아질수록 그림자가 작아지고 옅어짐)
+  const shadowScale = Math.max(0.45, 1 - player.z / 180);
+  c.fillStyle = `rgba(0, 0, 0, ${0.48 * shadowScale})`;
+  c.beginPath();
+  c.ellipse(player.x, player.y + 4, player.radius * 1.15 * shadowScale, player.radius * 0.75 * shadowScale, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // 2. 캐릭터 입체 측면 (Z 두께)
+  c.fillStyle = '#11386b';
+  c.beginPath();
+  c.ellipse(player.x, projY, player.radius, player.radius * 0.85, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // 3. 캐릭터 상단 본체 (높이 투영)
+  c.save();
+  c.translate(player.x, projY - bodyH * 0.55);
+  c.rotate(player.angle);
+
+  c.fillStyle = player.hitFlash > 0 ? '#ff7b72' : '#2f81f7';
+  c.beginPath();
+  c.arc(0, 0, player.radius, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = '#79c0ff';
+  c.lineWidth = 2;
+  c.stroke();
+
+  // 입체 총기 (그림자 + 상단)
+  c.fillStyle = '#30363d';
+  c.fillRect(8, -3, 22, 10);
+  c.fillStyle = '#8b949e';
+  c.fillRect(8, -6, 22, 9);
+
+  // 디제틱 UI 장비 표시
+  if (uiMode === 'diegetic') {
+    c.fillStyle = '#0d1117';
+    c.fillRect(-16, -11, 7, 22);
+    const hpRatio = player.hp / player.maxHp;
+    c.fillStyle = hpRatio > 0.3 ? '#3fb950' : '#f85149';
+    c.fillRect(-15, -10 + (20 * (1 - hpRatio)), 5, 20 * hpRatio);
+
+    c.fillStyle = '#00f0ff';
+    const ammoBars = Math.ceil((player.ammo / player.maxAmmo) * 5);
+    for (let i = 0; i < ammoBars; i++) {
+      c.fillRect(10 + i * 3.5, -10, 2.5, 3);
+    }
+
+    c.fillStyle = '#a371f7';
+    c.beginPath();
+    c.arc(0, -13, 3.5 * (player.xp / player.maxXp) + 1.5, 0, Math.PI * 2);
+    c.fill();
+
+    c.save();
+    c.translate(6, -18);
+    c.fillStyle = 'rgba(56, 139, 253, 0.25)';
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.arc(0, 0, 34, -Math.PI * 0.75, -Math.PI * 0.25);
+    c.closePath();
+    c.fill();
+    if (enemies.length > 0) {
+      c.fillStyle = '#ff7b72';
+      c.fillRect(-2, -22, 3, 3);
+    }
+    c.restore();
+  }
+  c.restore();
+
+  if (uiMode === 'diegetic') {
+    c.fillStyle = '#79c0ff';
+    c.font = 'bold 11px monospace';
+    c.textAlign = 'center';
+    c.fillText(`AMMO:${player.ammo} | LV.${player.level} | ${player.gold}G`, player.x, projY + 28);
+    c.fillStyle = '#3fb950';
+    c.fillText(`OBJ:${player.questKills}/${player.questTarget} | ${fps}FPS`, player.x, projY + 40);
+  }
+}
+
+// ==========================================
+// 2.5D 적 스프라이트 (투명 처리된 이미지 + 바닥 그림자 + Z 깊이)
+// ==========================================
+function drawEnemy25D(c, e, isDepth, camY, viewH) {
+  const projY = e.y - e.z * 0.65;
+  const spriteSize = 54;
+
+  if (isDepth) {
+    const d = computeDepthValue(e.y, e.z + e.height, camY, viewH);
+    c.fillStyle = depthToGray(d);
+    c.beginPath();
+    c.ellipse(e.x, projY - 18, 18, 22, 0, 0, Math.PI * 2);
+    c.fill();
+    return;
+  }
+
+  // 바닥 접지 그림자
+  const shadowScale = Math.max(0.6, 1 - e.z / 60);
+  c.fillStyle = `rgba(0, 0, 0, ${0.45 * shadowScale})`;
+  c.beginPath();
+  c.ellipse(e.x, e.y + 6, 18 * shadowScale, 10 * shadowScale, 0, 0, Math.PI * 2);
+  c.fill();
+
+  c.save();
+  c.translate(e.x, projY - 16);
+  if (e.facingLeft) c.scale(-1, 1);
+
+  if (enemyImg.complete && enemyImg.naturalWidth > 0) {
+    c.drawImage(enemyImg, -spriteSize / 2, -spriteSize / 2, spriteSize, spriteSize);
+  } else {
+    c.fillStyle = '#1f6feb';
+    c.beginPath(); c.arc(0, 0, e.radius, 0, Math.PI * 2); c.fill();
+  }
+  c.restore();
+
+  if (uiMode === 'spatial' || uiMode === 'diegetic') {
+    c.fillStyle = 'rgba(0,0,0,0.8)';
+    c.fillRect(e.x - 16, projY - 48, 32, 4);
+    c.fillStyle = '#f85149';
+    c.fillRect(e.x - 16, projY - 48, 32 * (e.hp / e.maxHp), 4);
+  }
+}
+
+// ==========================================
+// 2.5D 총알 & 드랍 아이템
+// ==========================================
+function drawBullet25D(c, b, isDepth, camY, viewH) {
+  const projY = b.y - b.z * 0.65;
+  if (isDepth) {
+    const d = computeDepthValue(b.y, b.z, camY, viewH);
+    c.fillStyle = depthToGray(d);
+    c.beginPath(); c.arc(b.x, projY, 4.5, 0, Math.PI * 2); c.fill();
+    return;
+  }
+
+  // 바닥에 비치는 총알 그림자
+  c.fillStyle = 'rgba(0, 0, 0, 0.3)';
+  c.beginPath(); c.arc(b.x, b.y, 3, 0, Math.PI * 2); c.fill();
+
+  // 공중 총알 발광체
+  c.fillStyle = '#79c0ff';
+  c.beginPath(); c.arc(b.x, projY, 4.5, 0, Math.PI * 2); c.fill();
+}
+
+function drawDrop25D(c, d, isDepth, camY, viewH) {
+  const projY = d.y - d.z * 0.65;
+  if (isDepth) {
+    const depth = computeDepthValue(d.y, d.z, camY, viewH);
+    c.fillStyle = depthToGray(depth);
+    c.beginPath(); c.arc(d.x, projY, 6, 0, Math.PI * 2); c.fill();
+    return;
+  }
+
+  // 공중 부양 그림자
+  c.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  c.beginPath(); c.ellipse(d.x, d.y + 2, 5, 3, 0, 0, Math.PI * 2); c.fill();
+
+  c.fillStyle = d.type === 'gold' ? '#f1e05a' : '#bc8cff';
+  c.beginPath(); c.arc(d.x, projY, 6, 0, Math.PI * 2); c.fill();
+}
+
+// ==========================================
+// 공간형 UI & 메타 월드 큐
+// ==========================================
+function drawSpatialUI(c) {
+  const x = player.x;
+  const y = player.y - player.z * 0.65;
+
+  c.lineWidth = 4;
+  c.strokeStyle = 'rgba(248, 81, 73, 0.25)';
+  c.beginPath(); c.arc(x, y, 32, Math.PI * 0.6, Math.PI * 1.4); c.stroke();
+  c.strokeStyle = '#f85149';
+  const hpEnd = Math.PI * 0.6 + (Math.PI * 0.8) * (player.hp / player.maxHp);
+  c.beginPath(); c.arc(x, y, 32, Math.PI * 0.6, hpEnd); c.stroke();
+
+  c.strokeStyle = 'rgba(88, 166, 255, 0.25)';
+  c.beginPath(); c.arc(x, y, 32, -Math.PI * 0.4, Math.PI * 0.4); c.stroke();
+  c.strokeStyle = '#58a6ff';
+  const ammoEnd = -Math.PI * 0.4 + (Math.PI * 0.8) * (player.ammo / player.maxAmmo);
+  c.beginPath(); c.arc(x, y, 32, -Math.PI * 0.4, ammoEnd); c.stroke();
+
+  c.fillStyle = 'rgba(13, 17, 23, 0.78)';
+  c.fillRect(x - 68, y - 78, 136, 32);
+  c.fillStyle = '#e6edf3';
+  c.font = '11px sans-serif';
+  c.textAlign = 'center';
+  c.fillText(`LV.${player.level} (${Math.floor((player.xp/player.maxXp)*100)}%) | ${player.gold}G`, x, y - 65);
+  c.fillStyle = '#79c0ff';
+  c.fillText(`퀘스트 ${player.questKills}/${player.questTarget} | ${player.score}점 | ${fps}FPS`, x, y - 52);
+
+  if (enemies.length > 0) {
+    let nearest = enemies[0];
+    let minD = Infinity;
+    enemies.forEach(e => {
+      const d = Math.hypot(e.x - x, e.y - y);
+      if (d < minD) { minD = d; nearest = e; }
+    });
+    const ang = Math.atan2(nearest.y - y, nearest.x - x);
+    const arrowX = x + Math.cos(ang) * 46;
+    const arrowY = y + Math.sin(ang) * 46;
+    c.save();
+    c.translate(arrowX, arrowY);
+    c.rotate(ang);
+    c.fillStyle = '#f85149';
+    c.beginPath();
+    c.moveTo(8, 0); c.lineTo(-5, -5); c.lineTo(-5, 5);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+}
+
+function drawMetaWorldCues(c) {
+  const xpRatio = player.xp / player.maxXp;
+  c.strokeStyle = `rgba(163, 113, 247, ${0.3 + xpRatio * 0.6})`;
+  c.lineWidth = 2 + xpRatio * 3;
+  c.beginPath();
+  c.arc(player.x, player.y, 24 + xpRatio * 12, 0, Math.PI * 2);
+  c.stroke();
+
+  if (player.gold > 0) {
+    const sparkleCount = Math.min(8, Math.floor(player.gold / 15));
+    c.fillStyle = '#f1e05a';
+    for (let i = 0; i < sparkleCount; i++) {
+      const a = (performance.now() * 0.002) + (i * (Math.PI * 2 / sparkleCount));
+      c.fillRect(player.x + Math.cos(a) * 26 - 1.5, player.y + Math.sin(a) * 26 - 1.5, 3, 3);
+    }
+  }
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  frameCount++;
+  fpsTimer += dt;
+  if (fpsTimer >= 0.5) {
+    fps = Math.round(frameCount / fpsTimer);
+    frameCount = 0;
+    fpsTimer = 0;
+  }
+
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

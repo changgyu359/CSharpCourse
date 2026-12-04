@@ -27,6 +27,6 @@ class Item : IConsumable
 
     public void OnConsume(PlayScene scene)
     {
-        scene.ApplyItem(Type);
+        
     }
 }
