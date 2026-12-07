@@ -1,0 +1,14 @@
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\bin\Debug\net9.0\ConsoleDefenseGame.exe
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\bin\Debug\net9.0\ConsoleDefenseGame.deps.json
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\bin\Debug\net9.0\ConsoleDefenseGame.runtimeconfig.json
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\bin\Debug\net9.0\ConsoleDefenseGame.dll
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\bin\Debug\net9.0\ConsoleDefenseGame.pdb
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\obj\Debug\net9.0\ConsoleDefenseGame.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\obj\Debug\net9.0\ConsoleDefenseGame.AssemblyInfoInputs.cache
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\obj\Debug\net9.0\ConsoleDefenseGame.AssemblyInfo.cs
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\obj\Debug\net9.0\ConsoleDefenseGame.csproj.CoreCompileInputs.cache
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\obj\Debug\net9.0\ConsoleDefenseGame.dll
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\obj\Debug\net9.0\refint\ConsoleDefenseGame.dll
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\obj\Debug\net9.0\ConsoleDefenseGame.pdb
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\obj\Debug\net9.0\ConsoleDefenseGame.genruntimeconfig.cache
+C:\Users\Administrator\Downloads\ConsoleDefenseGame\obj\Debug\net9.0\ref\ConsoleDefenseGame.dll

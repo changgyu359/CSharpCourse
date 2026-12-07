@@ -1,0 +1,197 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1000" width="100%" height="100%" style="background-color:#0f172a; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;">
+  <defs>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f87171"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <!-- Title Header -->
+  <text x="40" y="45" fill="#f8fafc" font-size="24" font-weight="bold">계층형 애니메이션 상태 머신 (HFSM) - 공중 물리 및 낙하 속도 보존 설계</text>
+  <text x="40" y="72" fill="#94a3b8" font-size="14">지상(Grounded)과 공중(Airborne) 슈퍼 상태를 분리하여 공중 액션 중 중력 및 수직 속도(vy) 유지</text>
+
+  <!-- SUPERSTATE 1: GROUNDED (Left) -->
+  <rect x="40" y="100" width="640" height="630" rx="16" fill="#1e293b" fill-opacity="0.7" stroke="#38bdf8" stroke-width="2" stroke-dasharray="8,4"/>
+  <rect x="40" y="100" width="640" height="44" rx="16" fill="#0284c7" fill-opacity="0.25"/>
+  <text x="64" y="128" fill="#38bdf8" font-size="17" font-weight="bold">SUPERSTATE: 지상 (GROUNDED)</text>
+  <text x="660" y="128" fill="#7dd3fc" font-size="13" text-anchor="end">공통 물리: isGrounded = true | vy = 0</text>
+
+  <!-- SUPERSTATE 2: AIRBORNE (Right) -->
+  <rect x="760" y="100" width="640" height="630" rx="16" fill="#1e293b" fill-opacity="0.7" stroke="#34d399" stroke-width="2" stroke-dasharray="8,4"/>
+  <rect x="760" y="100" width="640" height="44" rx="16" fill="#059669" fill-opacity="0.25"/>
+  <text x="784" y="128" fill="#34d399" font-size="17" font-weight="bold">SUPERSTATE: 공중 (AIRBORNE)</text>
+  <text x="1380" y="128" fill="#6ee7b7" font-size="13" text-anchor="end">공통 물리: vy += gravity * dt (낙하 속도 보존)</text>
+
+  <!-- ==================== GROUNDED NODES ==================== -->
+  <!-- IDLE -->
+  <rect x="270" y="185" width="180" height="72" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5"/>
+  <text x="360" y="217" fill="#f8fafc" font-size="16" font-weight="bold" text-anchor="middle">자세잡기 (Idle)</text>
+  <text x="360" y="239" fill="#94a3b8" font-size="12" text-anchor="middle">기본 대기 / 지상 허브</text>
+
+  <!-- CROUCH -->
+  <rect x="80" y="345" width="170" height="68" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+  <text x="165" y="375" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle">앉기 (Crouch)</text>
+  <text x="165" y="396" fill="#94a3b8" font-size="11" text-anchor="middle">히트박스 축소</text>
+
+  <!-- CRAWL -->
+  <rect x="80" y="510" width="170" height="68" rx="12" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+  <text x="165" y="540" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle">기어가기 (Crawl)</text>
+  <text x="165" y="561" fill="#94a3b8" font-size="11" text-anchor="middle">하단 이동 / 천장 유지</text>
+
+  <!-- GROUND DASH -->
+  <rect x="470" y="345" width="170" height="68" rx="12" fill="#0f172a" stroke="#fbbf24" stroke-width="2"/>
+  <text x="555" y="375" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle">지상 대쉬 (Dash)</text>
+  <text x="555" y="396" fill="#fcd34d" font-size="11" text-anchor="middle">수평 고속 이동</text>
+
+  <!-- GROUND ATTACK -->
+  <rect x="275" y="460" width="170" height="68" rx="12" fill="#0f172a" stroke="#c084fc" stroke-width="2"/>
+  <text x="360" y="490" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle">지상 공격 (Attack)</text>
+  <text x="360" y="511" fill="#d8b4fe" font-size="11" text-anchor="middle">근접 타격 판정</text>
+
+  <!-- GROUND SKILL -->
+  <rect x="275" y="615" width="170" height="68" rx="12" fill="#0f172a" stroke="#c084fc" stroke-width="2"/>
+  <text x="360" y="645" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle">지상 스킬 (Skill)</text>
+  <text x="360" y="666" fill="#d8b4fe" font-size="11" text-anchor="middle">강력 기술 / 후딜레이</text>
+
+  <!-- ==================== AIRBORNE NODES ==================== -->
+  <!-- JUMP / FALL -->
+  <rect x="980" y="185" width="200" height="72" rx="12" fill="#0f172a" stroke="#34d399" stroke-width="2.5"/>
+  <text x="1080" y="217" fill="#f8fafc" font-size="16" font-weight="bold" text-anchor="middle">점프 / 낙하 (Jump/Fall)</text>
+  <text x="1080" y="239" fill="#6ee7b7" font-size="12" text-anchor="middle">공중 기본 허브 (상승/하강)</text>
+
+  <!-- AIR DASH -->
+  <rect x="1170" y="365" width="190" height="72" rx="12" fill="#0f172a" stroke="#fbbf24" stroke-width="2"/>
+  <text x="1265" y="396" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle">공중 대쉬 (Air Dash)</text>
+  <text x="1265" y="418" fill="#fcd34d" font-size="11" text-anchor="middle">일시 vy=0 고정 (횟수 제한)</text>
+
+  <!-- AIR ATTACK -->
+  <rect x="810" y="365" width="190" height="72" rx="12" fill="#0f172a" stroke="#c084fc" stroke-width="2"/>
+  <text x="905" y="396" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle">공중 공격 (Air Attack)</text>
+  <text x="905" y="418" fill="#6ee7b7" font-size="11" text-anchor="middle">vy 초기화 없음 (중력 유지)</text>
+
+  <!-- AIR SKILL -->
+  <rect x="985" y="545" width="190" height="72" rx="12" fill="#0f172a" stroke="#c084fc" stroke-width="2"/>
+  <text x="1080" y="576" fill="#f8fafc" font-size="15" font-weight="bold" text-anchor="middle">공중 스킬 (Air Skill)</text>
+  <text x="1080" y="598" fill="#6ee7b7" font-size="11" text-anchor="middle">vy 초기화 없음 (낙하 유지)</text>
+
+  <!-- ==================== TRANSITIONS: GROUNDED <-> AIRBORNE ==================== -->
+  <!-- Idle -> Jump -->
+  <path d="M 450 205 L 972 205" fill="none" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+  <rect x="595" y="183" width="250" height="22" rx="4" fill="#0f172a"/>
+  <text x="720" y="198" fill="#34d399" font-size="12" font-weight="bold" text-anchor="middle">점프 입력 (vy = -JumpForce) / 낭떠러지</text>
+
+  <!-- Jump -> Idle (Landing) -->
+  <path d="M 980 238 L 458 238" fill="none" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow-cyan)"/>
+  <rect x="615" y="243" width="210" height="22" rx="4" fill="#0f172a"/>
+  <text x="720" y="258" fill="#38bdf8" font-size="12" font-weight="bold" text-anchor="middle">바닥 착지 (isGrounded == true)</text>
+
+  <!-- Air Action Landing -> Grounded (Directly to Idle) -->
+  <path d="M 810 410 L 710 410 L 710 280 L 420 280 L 420 264" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#arrow-cyan)"/>
+  <rect x="545" y="285" width="235" height="20" rx="4" fill="#0f172a"/>
+  <text x="662" y="299" fill="#7dd3fc" font-size="11" text-anchor="middle">공중 액션 도중 바닥 닿음 → 즉시 착지</text>
+
+  <!-- Air Dash Landing -> Grounded (Directly to Idle) -->
+  <path d="M 1265 437 L 1265 485 L 725 485 L 725 318 L 395 318 L 395 264" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="5,3" marker-end="url(#arrow-cyan)"/>
+  <rect x="780" y="464" width="225" height="20" rx="4" fill="#0f172a"/>
+  <text x="892" y="478" fill="#7dd3fc" font-size="11" text-anchor="middle">공중 대쉬 중 바닥 닿음 → 즉시 착지</text>
+
+  <!-- ==================== TRANSITIONS: INTERNAL GROUNDED ==================== -->
+  <!-- Idle <-> Crouch -->
+  <path d="M 270 235 L 150 235 L 150 338" fill="none" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrow-cyan)"/>
+  <text x="142" y="285" fill="#94a3b8" font-size="11" text-anchor="end">↓ 키 유지</text>
+
+  <path d="M 190 345 L 190 252 L 263 252" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+  <text x="200" y="305" fill="#94a3b8" font-size="11" text-anchor="start">↓ 해제 &amp; 천장 없음</text>
+
+  <!-- Crouch <-> Crawl -->
+  <path d="M 145 413 L 145 502" fill="none" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrow-cyan)"/>
+  <text x="137" y="462" fill="#94a3b8" font-size="11" text-anchor="end">좌/우 이동</text>
+
+  <path d="M 185 510 L 185 421" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+  <text x="193" y="462" fill="#94a3b8" font-size="11" text-anchor="start">이동 정지</text>
+
+  <!-- Idle <-> Ground Dash -->
+  <path d="M 450 245 L 575 245 L 575 338" fill="none" stroke="#fbbf24" stroke-width="1.8" marker-end="url(#arrow-amber)"/>
+  <text x="583" y="295" fill="#fcd34d" font-size="11" text-anchor="start">대쉬 입력</text>
+
+  <path d="M 535 345 L 535 264 L 458 264" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+  <text x="527" y="315" fill="#94a3b8" font-size="11" text-anchor="end">종료</text>
+
+  <!-- Idle <-> Ground Attack -->
+  <path d="M 340 257 L 340 452" fill="none" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arrow-purple)"/>
+  <text x="332" y="365" fill="#d8b4fe" font-size="11" text-anchor="end">공격 입력</text>
+
+  <path d="M 380 460 L 380 265" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+  <text x="388" y="365" fill="#94a3b8" font-size="11" text-anchor="start">모션 종료</text>
+
+  <!-- Ground Attack -> Ground Skill -> Idle -->
+  <path d="M 360 528 L 360 607" fill="none" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arrow-purple)"/>
+  <text x="368" y="572" fill="#d8b4fe" font-size="11" text-anchor="start">스킬 캔슬</text>
+
+  <path d="M 275 649 L 255 649 L 255 245 L 263 245" fill="none" stroke="#94a3b8" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
+  <text x="247" y="610" fill="#94a3b8" font-size="11" text-anchor="end">스킬 종료</text>
+
+  <!-- ==================== TRANSITIONS: INTERNAL AIRBORNE ==================== -->
+  <!-- Jump <-> Air Attack -->
+  <path d="M 1015 257 L 920 358" fill="none" stroke="#c084fc" stroke-width="2" marker-end="url(#arrow-purple)"/>
+  <text x="952" y="300" fill="#d8b4fe" font-size="11" text-anchor="end">공중 공격 입력</text>
+
+  <path d="M 955 365 L 1045 264" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="1015" y="325" fill="#6ee7b7" font-size="11" text-anchor="start">종료 (vy 유지 복귀)</text>
+
+  <!-- Jump <-> Air Dash -->
+  <path d="M 1145 257 L 1245 358" fill="none" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <text x="1210" y="300" fill="#fcd34d" font-size="11" text-anchor="start">공중 대쉬 입력</text>
+
+  <path d="M 1210 365 L 1115 264" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="1152" y="332" fill="#6ee7b7" font-size="11" text-anchor="end">종료 (중력 재개)</text>
+
+  <!-- Jump / Air Attack -> Air Skill -> Jump -->
+  <path d="M 1080 257 L 1080 537" fill="none" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arrow-purple)"/>
+  <text x="1088" y="425" fill="#d8b4fe" font-size="11" text-anchor="start">공중 스킬 입력</text>
+
+  <path d="M 905 437 L 905 581 L 977 581" fill="none" stroke="#c084fc" stroke-width="1.8" marker-end="url(#arrow-purple)"/>
+  <text x="897" y="515" fill="#d8b4fe" font-size="11" text-anchor="end">스킬 캔슬</text>
+
+  <path d="M 1175 581 L 1370 581 L 1370 221 L 1188 221" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <text x="1362" y="505" fill="#6ee7b7" font-size="11" text-anchor="end">스킬 종료 → 낙하 복귀</text>
+
+  <!-- ==================== GLOBAL INTERRUPT: HIT ==================== -->
+  <rect x="40" y="765" width="1360" height="205" rx="16" fill="#450a0a" fill-opacity="0.45" stroke="#f87171" stroke-width="2"/>
+  <text x="64" y="795" fill="#fca5a5" font-size="15" font-weight="bold">전역 인터럽트 (ANY STATE) : 데미지 판정 발생 시 지상/공중 모든 상태를 즉시 중단하고 진입</text>
+
+  <!-- HIT NODE -->
+  <rect x="610" y="835" width="220" height="72" rx="12" fill="#0f172a" stroke="#f87171" stroke-width="2.5"/>
+  <text x="720" y="867" fill="#fca5a5" font-size="16" font-weight="bold" text-anchor="middle">피격 (Hit / Knockback)</text>
+  <text x="720" y="889" fill="#fecaca" font-size="12" text-anchor="middle">경직 타이머 및 넉백 적용</text>
+
+  <!-- Hit Entry Arrows from Grounded & Airborne -->
+  <path d="M 360 730 L 360 871 L 602 871" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrow-red)"/>
+  <text x="480" y="861" fill="#fca5a5" font-size="12" text-anchor="middle">지상 피격 진입</text>
+
+  <path d="M 1080 730 L 1080 871 L 838 871" fill="none" stroke="#f87171" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrow-red)"/>
+  <text x="960" y="861" fill="#fca5a5" font-size="12" text-anchor="middle">공중 피격 진입</text>
+
+  <!-- Hit Recovery Arrows -->
+  <path d="M 650 835 L 650 750 L 120 750 L 120 215 L 262 215" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+  <rect x="135" y="738" width="220" height="22" rx="4" fill="#0f172a"/>
+  <text x="245" y="753" fill="#38bdf8" font-size="11" font-weight="bold" text-anchor="middle">경직 종료 &amp; 지상 상태 → 자세잡기</text>
+
+  <path d="M 790 835 L 790 750 L 1385 750 L 1385 200 L 1188 200" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-green)"/>
+  <rect x="1085" y="738" width="220" height="22" rx="4" fill="#0f172a"/>
+  <text x="1195" y="753" fill="#34d399" font-size="11" font-weight="bold" text-anchor="middle">경직 종료 &amp; 공중 상태 → 낙하 복귀</text>
+</svg>
