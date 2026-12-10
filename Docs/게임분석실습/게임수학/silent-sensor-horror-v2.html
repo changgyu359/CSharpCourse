@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Silent Sensor v2 - 무음 경보기 탑뷰 공포 게임 (디버그 모드 포함)</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+  body {
+    background-color: #050608;
+    color: #e6edf3;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    border: 2px solid #21262d;
+    border-radius: 10px;
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.9);
+    background: #07090d;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+  }
+  #hud-top {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    pointer-events: none;
+    font-size: 13px;
+    font-weight: bold;
+    z-index: 5;
+    gap: 8px;
+  }
+  .hud-box {
+    background: rgba(10, 12, 18, 0.85);
+    border: 1px solid #30363d;
+    padding: 6px 12px;
+    border-radius: 8px;
+    backdrop-filter: blur(4px);
+    white-space: nowrap;
+  }
+  #debug-banner {
+    position: absolute;
+    top: 54px;
+    left: 16px;
+    background: rgba(13, 17, 23, 0.9);
+    border: 1px solid #58a6ff;
+    color: #79c0ff;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.6;
+    pointer-events: none;
+    z-index: 6;
+    display: none;
+  }
+  #detector-panel {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 390px;
+    background: rgba(10, 12, 18, 0.88);
+    border: 1px solid #30363d;
+    border-radius: 10px;
+    padding: 10px 16px;
+    pointer-events: none;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .detector-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+  }
+  .detector-bar-bg {
+    width: 100%;
+    height: 10px;
+    background: #161b22;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid #30363d;
+  }
+  #detector-bar-fill {
+    width: 0%;
+    height: 100%;
+    background: #3fb950;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 6, 8, 0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 32px;
+    z-index: 20;
+  }
+  #overlay h1 {
+    font-size: 28px;
+    color: #ff4d6d;
+    margin-bottom: 12px;
+    letter-spacing: 1px;
+  }
+  #overlay p {
+    font-size: 14px;
+    color: #c9d1d9;
+    line-height: 1.75;
+    margin-bottom: 22px;
+    max-width: 580px;
+  }
+  .badge {
+    display: inline-block;
+    background: #161b22;
+    border: 1px solid #30363d;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-family: monospace;
+    color: #79c0ff;
+  }
+  button {
+    background: #da3633;
+    color: #ffffff;
+    border: none;
+    padding: 12px 30px;
+    font-size: 16px;
+    font-weight: bold;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+  }
+  button:hover {
+    background: #f85149;
+  }
+  button:active {
+    transform: scale(0.97);
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="gameCanvas" width="840" height="580"></canvas>
+
+  <div id="hud-top">
+    <div class="hud-box">생존 시간: <span id="time-text" style="color:#79c0ff;">0.0</span>s</div>
+    <div class="hud-box">데이터 코어: <span id="core-text" style="color:#f2cc60;">0 / 4</span></div>
+    <div class="hud-box">손전등 [<span style="color:#79c0ff;">F</span>]: <span id="light-text" style="color:#3fb950;">ON</span></div>
+    <div class="hud-box">디버그 [<span style="color:#79c0ff;">Tab / V</span>]: <span id="debug-text" style="color:#8b949e;">OFF</span></div>
+  </div>
+
+  <div id="debug-banner">
+    <strong>[DEBUG MODE 활성]</strong> 무적 적용 / 안개 해제 / 광역 시야<br>
+    • <span class="badge">T</span> 키: 텔레포트 대기 모드 전환 (<span id="tp-status" style="color:#8b949e;">OFF</span>) → 화면 클릭 시 즉시 이동<br>
+    • 괴물 상태: <span id="dbg-monster-state" style="color:#ffa657;">PATROL</span> | 거리: <span id="dbg-dist">0</span>px | 감지반경: <span id="dbg-range">0</span>px
+  </div>
+
+  <div id="detector-panel">
+    <div class="detector-header">
+      <span id="detector-status" style="color:#3fb950;">[경보기] 안전 (SAFE)</span>
+      <span id="detector-pct" style="font-family:monospace;">0%</span>
+    </div>
+    <div class="detector-bar-bg">
+      <div id="detector-bar-fill"></div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <h1 id="overlay-title">SILENT SENSOR : 무음 경보기</h1>
+    <p id="overlay-desc">
+      소리가 들리지 않는 어둠 속에서 <strong>시각 경보기</strong>의 <span class="badge">lerp</span> 화면 변화만으로 괴물의 접근을 감지하세요.<br><br>
+      • 이동: <span class="badge">WASD</span> / <span class="badge">방향키</span> &nbsp;|&nbsp; 질주: <span class="badge">Shift</span> &nbsp;|&nbsp; 손전등: <span class="badge">F</span><br>
+      • <strong>디버그 모드:</strong> <span class="badge">Tab</span> 또는 <span class="badge">V</span> 키로 전환 (안개 제거, 광역 탑뷰 줌아웃, 무적, 괴물 감지반경/목표지점 시각화)<br>
+      • <strong>텔레포트 (디버그 전용):</strong> <span class="badge">T</span> 키를 누른 뒤 <strong>마우스 클릭</strong>으로 원하는 위치로 즉시 이동<br>
+      • 어둠 속 <strong>4개의 데이터 코어</strong>를 모두 회수한 뒤 중앙 <strong>탈출구</strong>로 이동하세요!
+    </p>
+    <button id="start-btn">탐색 시작</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const timeText = document.getElementById('time-text');
+const coreText = document.getElementById('core-text');
+const lightText = document.getElementById('light-text');
+const debugText = document.getElementById('debug-text');
+const debugBanner = document.getElementById('debug-banner');
+const tpStatus = document.getElementById('tp-status');
+const dbgMonsterState = document.getElementById('dbg-monster-state');
+const dbgDist = document.getElementById('dbg-dist');
+const dbgRange = document.getElementById('dbg-range');
+
+const detectorStatus = document.getElementById('detector-status');
+const detectorPct = document.getElementById('detector-pct');
+const detectorBarFill = document.getElementById('detector-bar-fill');
+const overlay = document.getElementById('overlay');
+const overlayTitle = document.getElementById('overlay-title');
+const overlayDesc = document.getElementById('overlay-desc');
+const startBtn = document.getElementById('start-btn');
+
+const W = canvas.width;
+const H = canvas.height;
+
+// 선형 보간(Lerp) 및 색상 보간 유틸리티
+function lerp(a, b, t) {
+  return a + (b - a) * Math.max(0, Math.min(1, t));
+}
+
+function lerpColor(c1, c2, t) {
+  const clamped = Math.max(0, Math.min(1, t));
+  const r = Math.round(lerp(c1[0], c2[0], clamped));
+  const g = Math.round(lerp(c1[1], c2[1], clamped));
+  const b = Math.round(lerp(c1[2], c2[2], clamped));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+// 디버그 모드 상태
+const debugState = {
+  enabled: false,
+  teleportArmed: false,
+  mouseScreenX: W / 2,
+  mouseScreenY: H / 2
+};
+
+function toggleDebugMode() {
+  debugState.enabled = !debugState.enabled;
+  if (!debugState.enabled) {
+    debugState.teleportArmed = false;
+    canvas.style.cursor = 'default';
+  }
+  debugText.textContent = debugState.enabled ? 'ON (무적)' : 'OFF';
+  debugText.style.color = debugState.enabled ? '#58a6ff' : '#8b949e';
+  debugBanner.style.display = debugState.enabled ? 'block' : 'none';
+  updateTeleportUI();
+}
+
+function updateTeleportUI() {
+  tpStatus.textContent = debugState.teleportArmed ? 'ON (클릭하여 이동)' : 'OFF';
+  tpStatus.style.color = debugState.teleportArmed ? '#3fb950' : '#8b949e';
+  canvas.style.cursor = (debugState.enabled && debugState.teleportArmed) ? 'crosshair' : 'default';
+}
+
+// 키보드 입력
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Tab') {
+    e.preventDefault();
+    if (gameState === 'playing') toggleDebugMode();
+    return;
+  }
+  keys[e.code] = true;
+
+  if (gameState === 'playing') {
+    if (e.code === 'KeyV') {
+      toggleDebugMode();
+    }
+    if (e.code === 'KeyF') {
+      player.flashlightOn = !player.flashlightOn;
+      lightText.textContent = player.flashlightOn ? 'ON' : 'OFF';
+      lightText.style.color = player.flashlightOn ? '#3fb950' : '#8b949e';
+    }
+    if (e.code === 'KeyT' && debugState.enabled) {
+      debugState.teleportArmed = !debugState.teleportArmed;
+      updateTeleportUI();
+    }
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+// 마우스 위치 추적 및 텔레포트 클릭 처리
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  debugState.mouseScreenX = e.clientX - rect.left;
+  debugState.mouseScreenY = e.clientY - rect.top;
+});
+
+canvas.addEventListener('mousedown', (e) => {
+  if (gameState !== 'playing') return;
+  if (debugState.enabled && debugState.teleportArmed) {
+    const rect = canvas.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const clickY = e.clientY - rect.top;
+
+    // 현재 카메라 줌 및 오프셋을 역산하여 월드 좌표 계산
+    const worldX = visualState.cameraX + clickX / visualState.zoom;
+    const worldY = visualState.cameraY + clickY / visualState.zoom;
+
+    player.x = Math.max(player.radius + 16, Math.min(WORLD_W - player.radius - 16, worldX));
+    player.y = Math.max(player.radius + 16, Math.min(WORLD_H - player.radius - 16, worldY));
+    resolveWallCollision(player);
+
+    spawnRipple(player.x, player.y, 130, '#58a6ff');
+    debugState.teleportArmed = false;
+    updateTeleportUI();
+  }
+});
+
+// 맵 크기
+const WORLD_W = 1400;
+const WORLD_H = 1000;
+
+// 장애물 벽 정의
+const walls = [
+  { x: 240, y: 200, w: 180, h: 32 },
+  { x: 240, y: 200, w: 32, h: 200 },
+  { x: 600, y: 150, w: 32, h: 240 },
+  { x: 880, y: 240, w: 220, h: 32 },
+  { x: 1068, y: 240, w: 32, h: 220 },
+  { x: 320, y: 620, w: 240, h: 32 },
+  { x: 528, y: 620, w: 32, h: 200 },
+  { x: 840, y: 680, w: 240, h: 32 },
+  { x: 700, y: 450, w: 80, h: 80 }
+];
+
+let gameState = 'menu';
+let elapsedTime = 0;
+let lastTime = 0;
+
+// 경보기 및 카메라 시각 효과 상태 (lerp로 부드럽게 변화)
+const visualState = {
+  danger: 0,
+  vignetteAlpha: 0.25,
+  shakeIntensity: 0,
+  chromaOffset: 0,
+  visionRadius: 230,
+  pulsePhase: 0,
+  cameraX: 0,
+  cameraY: 0,
+  zoom: 1.0
+};
+
+const player = {
+  x: 700,
+  y: 560,
+  radius: 13,
+  speed: 165,
+  sprintSpeed: 255,
+  flashlightOn: true,
+  angle: -Math.PI / 2,
+  stepTimer: 0
+};
+
+const monster = {
+  x: 180,
+  y: 160,
+  radius: 17,
+  patrolSpeed: 105,
+  chaseSpeed: 215,
+  state: 'patrol',
+  targetX: 1150,
+  targetY: 820,
+  alertTimer: 0,
+  currentDetectRange: 290,
+  trail: []
+};
+
+let cores = [];
+let ripples = [];
+const exitZone = { x: 700, y: 560, radius: 34 };
+
+function spawnRipple(x, y, maxR, color) {
+  ripples.push({ x, y, r: 8, maxR, alpha: 0.75, color });
+}
+
+function resolveWallCollision(entity) {
+  entity.x = Math.max(entity.radius + 16, Math.min(WORLD_W - entity.radius - 16, entity.x));
+  entity.y = Math.max(entity.radius + 16, Math.min(WORLD_H - entity.radius - 16, entity.y));
+
+  for (const w of walls) {
+    const closestX = Math.max(w.x, Math.min(entity.x, w.x + w.w));
+    const closestY = Math.max(w.y, Math.min(entity.y, w.y + w.h));
+    const dx = entity.x - closestX;
+    const dy = entity.y - closestY;
+    const distSq = dx * dx + dy * dy;
+
+    if (distSq < entity.radius * entity.radius) {
+      const dist = Math.sqrt(distSq) || 0.001;
+      const overlap = entity.radius - dist;
+      entity.x += (dx / dist) * overlap;
+      entity.y += (dy / dist) * overlap;
+    }
+  }
+}
+
+function initGame() {
+  gameState = 'playing';
+  elapsedTime = 0;
+
+  player.x = 700;
+  player.y = 580;
+  player.flashlightOn = true;
+  player.angle = -Math.PI / 2;
+  lightText.textContent = 'ON';
+  lightText.style.color = '#3fb950';
+
+  monster.x = 150;
+  monster.y = 150;
+  monster.state = 'patrol';
+  monster.targetX = 1220;
+  monster.targetY = 850;
+  monster.alertTimer = 0;
+  monster.trail = [];
+
+  visualState.danger = 0;
+  visualState.vignetteAlpha = 0.25;
+  visualState.shakeIntensity = 0;
+  visualState.chromaOffset = 0;
+  visualState.visionRadius = 230;
+  visualState.zoom = debugState.enabled ? 0.56 : 1.0;
+  visualState.cameraX = player.x - (W / visualState.zoom) / 2;
+  visualState.cameraY = player.y - (H / visualState.zoom) / 2;
+
+  cores = [
+    { x: 160, y: 160, collected: false },
+    { x: 1220, y: 170, collected: false },
+    { x: 180, y: 840, collected: false },
+    { x: 1210, y: 830, collected: false }
+  ];
+  ripples = [];
+  updateCoreHUD();
+}
+
+function updateCoreHUD() {
+  const count = cores.filter(c => c.collected).length;
+  coreText.textContent = `${count} / ${cores.length}`;
+  coreText.style.color = count === cores.length ? '#3fb950' : '#f2cc60';
+}
+
+function endGame(win, msg) {
+  gameState = 'gameover';
+  debugState.teleportArmed = false;
+  canvas.style.cursor = 'default';
+  overlay.style.display = 'flex';
+  if (win) {
+    overlayTitle.textContent = '탈출 성공! (ESCAPED)';
+    overlayTitle.style.color = '#3fb950';
+    overlayDesc.innerHTML = `${msg}<br><br>총 생존 시간: <strong style="color:#79c0ff; font-size:18px;">${elapsedTime.toFixed(1)}초</strong>`;
+  } else {
+    overlayTitle.textContent = '포획되었습니다...';
+    overlayTitle.style.color = '#ff4d6d';
+    overlayDesc.innerHTML = `${msg}<br><br>버틴 시간: <strong>${elapsedTime.toFixed(1)}초</strong>`;
+  }
+  startBtn.textContent = '다시 시도';
+}
+
+function update(dt) {
+  if (gameState !== 'playing') return;
+
+  elapsedTime += dt;
+  timeText.textContent = elapsedTime.toFixed(1);
+
+  // 1. 플레이어 이동 처리
+  let dx = 0;
+  let dy = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) dy -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) dy += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
+
+  const isMoving = dx !== 0 || dy !== 0;
+  const isSprinting = isMoving && (keys['ShiftLeft'] || keys['ShiftRight']);
+
+  if (isMoving) {
+    const len = Math.hypot(dx, dy);
+    dx /= len;
+    dy /= len;
+    const spd = isSprinting ? player.sprintSpeed : player.speed;
+    player.x += dx * spd * dt;
+    player.y += dy * spd * dt;
+
+    const targetAngle = Math.atan2(dy, dx);
+    let diff = targetAngle - player.angle;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    player.angle += diff * Math.min(1, dt * 12);
+
+    resolveWallCollision(player);
+
+    player.stepTimer += dt * (isSprinting ? 2.4 : 1.1);
+    if (player.stepTimer >= 0.42) {
+      player.stepTimer = 0;
+      spawnRipple(
+        player.x,
+        player.y,
+        isSprinting ? 140 : 55,
+        isSprinting ? 'rgba(255, 166, 87, 0.55)' : 'rgba(121, 192, 255, 0.35)'
+      );
+    }
+  }
+
+  // 2. 괴물 AI (감지 및 추적)
+  const distToPlayer = Math.hypot(player.x - monster.x, player.y - monster.y);
+  const detectRange = (player.flashlightOn ? 290 : 145) + (isSprinting ? 130 : 0);
+  monster.currentDetectRange = detectRange;
+
+  if (distToPlayer < detectRange) {
+    monster.state = 'chase';
+    monster.alertTimer = 3.2;
+  } else if (monster.alertTimer > 0) {
+    monster.alertTimer -= dt;
+  } else {
+    monster.state = 'patrol';
+  }
+
+  let mTargetX = monster.targetX;
+  let mTargetY = monster.targetY;
+  let mSpeed = monster.patrolSpeed;
+
+  if (monster.state === 'chase') {
+    mTargetX = player.x;
+    mTargetY = player.y;
+    mSpeed = monster.chaseSpeed;
+  } else {
+    if (Math.hypot(monster.targetX - monster.x, monster.targetY - monster.y) < 40) {
+      if (Math.random() < 0.45) {
+        mTargetX = player.x + (Math.random() - 0.5) * 320;
+        mTargetY = player.y + (Math.random() - 0.5) * 320;
+      } else {
+        mTargetX = 120 + Math.random() * (WORLD_W - 240);
+        mTargetY = 120 + Math.random() * (WORLD_H - 240);
+      }
+      monster.targetX = Math.max(80, Math.min(WORLD_W - 80, mTargetX));
+      monster.targetY = Math.max(80, Math.min(WORLD_H - 80, mTargetY));
+    }
+  }
+
+  const mAngle = Math.atan2(mTargetY - monster.y, mTargetX - monster.x);
+  monster.x += Math.cos(mAngle) * mSpeed * dt;
+  monster.y += Math.sin(mAngle) * mSpeed * dt;
+  resolveWallCollision(monster);
+
+  monster.trail.push({ x: monster.x, y: monster.y, alpha: 0.55 });
+  if (monster.trail.length > 14) monster.trail.shift();
+  for (const t of monster.trail) t.alpha -= dt * 1.4;
+
+  // 디버그 수치 패널 업데이트
+  if (debugState.enabled) {
+    dbgMonsterState.textContent = monster.state === 'chase'
+      ? `CHASE (${monster.alertTimer.toFixed(1)}s)`
+      : 'PATROL';
+    dbgMonsterState.style.color = monster.state === 'chase' ? '#ff4d6d' : '#3fb950';
+    dbgDist.textContent = Math.round(distToPlayer);
+    dbgRange.textContent = detectRange;
+  }
+
+  // 괴물 충돌 판정 (디버그 모드일 때는 무적 처리)
+  if (!debugState.enabled && distToPlayer < player.radius + monster.radius - 2) {
+    endGame(false, '어둠 속에서 다가온 괴물에게 붙잡혔습니다.');
+    return;
+  }
+
+  // 3. 거리에 따른 경보기 위험도 계산 및 LERP 화면 변화 보간
+  const maxSensorRange = 460;
+  const minSensorRange = 70;
+  const rawDanger = 1 - (distToPlayer - minSensorRange) / (maxSensorRange - minSensorRange);
+  const targetDanger = Math.max(0, Math.min(1, rawDanger));
+
+  visualState.danger = lerp(visualState.danger, targetDanger, dt * 4.5);
+  const d = visualState.danger;
+
+  const pulseFreq = lerp(2.0, 12.5, d);
+  visualState.pulsePhase += dt * pulseFreq;
+  const pulseWave = (Math.sin(visualState.pulsePhase) + 1) * 0.5;
+
+  const targetVision = player.flashlightOn
+    ? lerp(240, 125, d)
+    : lerp(95, 55, d);
+  visualState.visionRadius = lerp(visualState.visionRadius, targetVision, dt * 6);
+
+  visualState.vignetteAlpha = lerp(0.15, 0.78, d) + (d > 0.25 ? pulseWave * 0.14 * d : 0);
+  visualState.shakeIntensity = debugState.enabled ? 0 : lerp(0, 9.5, Math.pow(d, 1.6));
+  visualState.chromaOffset = debugState.enabled ? 0 : lerp(0, 7.5, Math.pow(d, 1.4)) * (0.6 + 0.4 * pulseWave);
+
+  const pct = Math.round(d * 100);
+  detectorPct.textContent = `${pct}%`;
+  detectorBarFill.style.width = `${pct}%`;
+
+  let barColor;
+  if (d < 0.5) {
+    barColor = lerpColor([63, 185, 80], [242, 204, 96], d * 2);
+  } else {
+    barColor = lerpColor([242, 204, 96], [255, 59, 92], (d - 0.5) * 2);
+  }
+  detectorBarFill.style.backgroundColor = barColor;
+  detectorStatus.style.color = barColor;
+
+  if (d < 0.2) {
+    detectorStatus.textContent = '[경보기] 주변 이상 없음 (SAFE)';
+  } else if (d < 0.55) {
+    detectorStatus.textContent = '[경보기] 미확인 파동 감지 (CAUTION)';
+  } else if (d < 0.82) {
+    detectorStatus.textContent = '[경보기] 근접 경고! 시야 왜곡 (WARNING)';
+  } else {
+    detectorStatus.textContent = '[경보기] 치명적 근접! 도주하라 (CRITICAL)';
+  }
+
+  if (d > 0.15 && Math.sin(visualState.pulsePhase) > 0.96 && ripples.length < 12) {
+    spawnRipple(player.x, player.y, lerp(60, 170, d), barColor);
+  }
+
+  // 4. 데이터 코어 수집 및 탈출구 체크
+  for (const core of cores) {
+    if (!core.collected && Math.hypot(player.x - core.x, player.y - core.y) < player.radius + 16) {
+      core.collected = true;
+      updateCoreHUD();
+      spawnRipple(core.x, core.y, 180, '#f2cc60');
+    }
+  }
+
+  const allCollected = cores.every(c => c.collected);
+  if (allCollected && Math.hypot(player.x - exitZone.x, player.y - exitZone.y) < exitZone.radius) {
+    endGame(true, '모든 데이터 코어를 회수하고 어둠의 시설을 탈출했습니다!');
+    return;
+  }
+
+  for (let i = ripples.length - 1; i >= 0; i--) {
+    const r = ripples[i];
+    r.r += 140 * dt;
+    r.alpha -= dt * 0.85;
+    if (r.alpha <= 0 || r.r >= r.maxR) ripples.splice(i, 1);
+  }
+
+  // 5. 카메라 줌 및 위치 lerp 보간 (디버그 모드 시 0.56배율로 광역 조망)
+  const targetZoom = debugState.enabled ? 0.56 : 1.0;
+  visualState.zoom = lerp(visualState.zoom, targetZoom, dt * 6);
+
+  const viewW = W / visualState.zoom;
+  const viewH = H / visualState.zoom;
+  const targetCamX = player.x - viewW / 2;
+  const targetCamY = player.y - viewH / 2;
+  visualState.cameraX = lerp(visualState.cameraX, targetCamX, dt * 8);
+  visualState.cameraY = lerp(visualState.cameraY, targetCamY, dt * 8);
+}
+
+function drawWorld(offsetX, offsetY, tintMode) {
+  ctx.save();
+  ctx.scale(visualState.zoom, visualState.zoom);
+  ctx.translate(-visualState.cameraX + offsetX, -visualState.cameraY + offsetY);
+
+  // 바닥 격자
+  ctx.strokeStyle = tintMode === 'normal' ? '#161b26' : 'rgba(255, 60, 90, 0.15)';
+  ctx.lineWidth = 1;
+  const gridSize = 60;
+  for (let x = 0; x <= WORLD_W; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, WORLD_H);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= WORLD_H; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(WORLD_W, y);
+    ctx.stroke();
+  }
+
+  // 외곽 경계벽
+  ctx.strokeStyle = '#30363d';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(10, 10, WORLD_W - 20, WORLD_H - 20);
+
+  // 중앙 탈출구 구역
+  const allCollected = cores.every(c => c.collected);
+  ctx.save();
+  ctx.strokeStyle = allCollected ? '#3fb950' : '#484f58';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath();
+  ctx.arc(exitZone.x, exitZone.y, exitZone.radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = allCollected ? 'rgba(63, 185, 80, 0.18)' : 'rgba(255, 255, 255, 0.04)';
+  ctx.fill();
+  ctx.restore();
+
+  // 시각 파동 링
+  for (const r of ripples) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, r.alpha);
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 장애물 벽
+  ctx.fillStyle = '#1c212b';
+  ctx.strokeStyle = '#30363d';
+  ctx.lineWidth = 2;
+  for (const w of walls) {
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.strokeRect(w.x, w.y, w.w, w.h);
+  }
+
+  // 데이터 코어 아이템
+  for (const core of cores) {
+    if (core.collected) continue;
+    ctx.save();
+    ctx.fillStyle = '#f2cc60';
+    ctx.shadowColor = '#f2cc60';
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(core.x, core.y, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // [디버그 시각화] 괴물 감지 반경, 경보기 최대 범위(460px), 괴물 이동 목표선
+  if (debugState.enabled) {
+    // 경보기 최대 반응 반경 (460px)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(121, 192, 255, 0.25)';
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 460, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 괴물 실시간 감지 반경
+    ctx.strokeStyle = monster.state === 'chase'
+      ? 'rgba(255, 77, 109, 0.65)'
+      : 'rgba(255, 166, 87, 0.45)';
+    ctx.fillStyle = monster.state === 'chase'
+      ? 'rgba(255, 77, 109, 0.08)'
+      : 'rgba(255, 166, 87, 0.05)';
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(monster.x, monster.y, monster.currentDetectRange, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 괴물의 현재 목적지 벡터 선
+    const destX = monster.state === 'chase' ? player.x : monster.targetX;
+    const destY = monster.state === 'chase' ? player.y : monster.targetY;
+    ctx.strokeStyle = monster.state === 'chase' ? '#ff4d6d' : '#3fb950';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(monster.x, monster.y);
+    ctx.lineTo(destX, destY);
+    ctx.stroke();
+
+    ctx.fillStyle = monster.state === 'chase' ? '#ff4d6d' : '#3fb950';
+    ctx.beginPath();
+    ctx.arc(destX, destY, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 괴물 잔상 및 본체
+  for (const t of monster.trail) {
+    if (t.alpha <= 0) continue;
+    ctx.fillStyle = `rgba(255, 45, 85, ${t.alpha * 0.45})`;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, monster.radius * 0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.save();
+  ctx.fillStyle = '#ff1e42';
+  ctx.beginPath();
+  ctx.arc(monster.x, monster.y, monster.radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  const lookAngle = Math.atan2(player.y - monster.y, player.x - monster.x);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(monster.x + Math.cos(lookAngle - 0.35) * 8, monster.y + Math.sin(lookAngle - 0.35) * 8, 2.5, 0, Math.PI * 2);
+  ctx.arc(monster.x + Math.cos(lookAngle + 0.35) * 8, monster.y + Math.sin(lookAngle + 0.35) * 8, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 플레이어 본체 및 경보기 펄스 링
+  ctx.save();
+  ctx.translate(player.x, player.y);
+
+  if (player.flashlightOn) {
+    const coneGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, visualState.visionRadius * 1.25);
+    coneGrad.addColorStop(0, 'rgba(220, 240, 255, 0.22)');
+    coneGrad.addColorStop(1, 'rgba(220, 240, 255, 0)');
+    ctx.fillStyle = coneGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, visualState.visionRadius * 1.25, player.angle - 0.55, player.angle + 0.55);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 디버그 무적 오라 링
+  if (debugState.enabled) {
+    ctx.strokeStyle = '#58a6ff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius + 5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#58a6ff';
+  ctx.beginPath();
+  ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  if (visualState.danger > 0.18) {
+    const monsterDir = Math.atan2(monster.y - player.y, monster.x - player.x);
+    ctx.strokeStyle = `rgba(255, 59, 92, ${visualState.danger})`;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius + 9, monsterDir - 0.55, monsterDir + 0.55);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 텔레포트 대기 모드일 때 마우스 커서 위치에 착지 마커 표시
+  if (debugState.enabled && debugState.teleportArmed) {
+    const targetWX = visualState.cameraX + debugState.mouseScreenX / visualState.zoom;
+    const targetWY = visualState.cameraY + debugState.mouseScreenY / visualState.zoom;
+    ctx.save();
+    ctx.strokeStyle = '#3fb950';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(targetWX, targetWY, player.radius + 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function draw() {
+  ctx.fillStyle = '#050608';
+  ctx.fillRect(0, 0, W, H);
+
+  const shakeX = (Math.random() - 0.5) * 2 * visualState.shakeIntensity;
+  const shakeY = (Math.random() - 0.5) * 2 * visualState.shakeIntensity;
+
+  drawWorld(shakeX, shakeY, 'normal');
+
+  if (!debugState.enabled && visualState.chromaOffset > 0.4) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = Math.min(0.45, visualState.danger * 0.45);
+    drawWorld(shakeX + visualState.chromaOffset, shakeY, 'chroma');
+    drawWorld(shakeX - visualState.chromaOffset, shakeY, 'chroma');
+    ctx.restore();
+  }
+
+  // 디버그 모드가 OFF일 때만 어둠 안개 마스킹 적용
+  if (!debugState.enabled) {
+    const screenPlayerX = (player.x - visualState.cameraX + shakeX) * visualState.zoom;
+    const screenPlayerY = (player.y - visualState.cameraY + shakeY) * visualState.zoom;
+
+    const darkGrad = ctx.createRadialGradient(
+      screenPlayerX,
+      screenPlayerY,
+      visualState.visionRadius * 0.25,
+      screenPlayerX,
+      screenPlayerY,
+      visualState.visionRadius
+    );
+    darkGrad.addColorStop(0, 'rgba(5, 6, 8, 0.0)');
+    darkGrad.addColorStop(0.7, 'rgba(5, 6, 8, 0.78)');
+    darkGrad.addColorStop(1, 'rgba(3, 4, 6, 0.97)');
+
+    ctx.fillStyle = darkGrad;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // 경보기 LERP 붉은 경고 비네트
+  if (visualState.danger > 0.05) {
+    const redGrad = ctx.createRadialGradient(
+      W / 2,
+      H / 2,
+      W * lerp(0.42, 0.16, visualState.danger),
+      W / 2,
+      H / 2,
+      W * 0.65
+    );
+    redGrad.addColorStop(0, 'rgba(255, 20, 55, 0)');
+    redGrad.addColorStop(1, `rgba(255, 20, 55, ${visualState.vignetteAlpha * (debugState.enabled ? 0.45 : 1)})`);
+
+    ctx.fillStyle = redGrad;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function loop(timestamp) {
+  if (!lastTime) lastTime = timestamp;
+  const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+  lastTime = timestamp;
+
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+startBtn.addEventListener('click', () => {
+  overlay.style.display = 'none';
+  initGame();
+});
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

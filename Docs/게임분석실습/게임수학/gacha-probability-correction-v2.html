@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>확률 보정 시스템 뽑기 시뮬레이터 (PRD / 셔플백 / 천장 / 2RN)</title>
+  <style>
+    :root {
+      --bg: #0f111a;
+      --panel: #191d2d;
+      --panel-alt: #22283e;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --border: #2e3654;
+
+      /* 6개 등급 통일 컬러 팔레트 */
+      --c-0: #9ca3af; /* 일반 90.0% */
+      --c-1: #4ade80; /* 고급 6.0% */
+      --c-2: #38bdf8; /* 보급 2.4% */
+      --c-3: #60a5fa; /* 희귀 1.0% */
+      --c-4: #c084fc; /* 영웅 0.5% */
+      --c-5: #fbbf24; /* 전설 0.1% */
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 20px;
+    }
+
+    header {
+      max-width: 1280px;
+      margin: 0 auto 20px auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      padding: 16px 24px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    header h1 {
+      font-size: 1.35rem;
+      color: #fff;
+    }
+    header p {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .mode-selector {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .mode-btn {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 0.9rem;
+      transition: all 0.15s ease;
+    }
+    .mode-btn:hover {
+      border-color: var(--accent);
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #0b1120;
+      border-color: var(--accent);
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 960px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card-title {
+      font-size: 1.1rem;
+      font-weight: bold;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .badge {
+      font-size: 0.78rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--panel-alt);
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .draw-btn {
+      flex: 1;
+      min-width: 110px;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.15s;
+    }
+    .draw-btn:active { transform: scale(0.97); }
+    .btn-1 { background: #3b82f6; color: #fff; }
+    .btn-10 { background: #8b5cf6; color: #fff; }
+    .btn-100 { background: #ec4899; color: #fff; }
+    .btn-reset { background: #334155; color: #e2e8f0; flex: 0.5; }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 10px;
+      min-height: 150px;
+      background: #121521;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px dashed var(--border);
+      align-content: start;
+    }
+
+    .item-card {
+      background: var(--panel-alt);
+      border-radius: 8px;
+      padding: 10px 8px;
+      text-align: center;
+      border: 2px solid transparent;
+      animation: popIn 0.2s ease-out;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.85); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .item-grade { font-size: 0.75rem; font-weight: bold; }
+    .item-name { font-size: 0.92rem; font-weight: bold; }
+    .item-prob { font-size: 0.7rem; color: var(--muted); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    th, td {
+      padding: 10px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.8rem;
+    }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .bar-wrap {
+      width: 100%;
+      height: 8px;
+      background: #0f111a;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 5px;
+    }
+    .bar-fill {
+      height: 100%;
+      transition: width 0.25s ease;
+    }
+
+    .diff-up { color: #4ade80; font-weight: bold; }
+    .diff-down { color: #f87171; }
+    .diff-zero { color: var(--muted); }
+
+    .monitor-box {
+      background: #121521;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 0.85rem;
+    }
+    .monitor-box h4 {
+      color: var(--accent);
+      margin-bottom: 6px;
+      font-size: 0.92rem;
+    }
+    .monitor-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .stat-pill {
+      background: var(--panel-alt);
+      padding: 6px 10px;
+      border-radius: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .log-box {
+      max-height: 180px;
+      overflow-y: auto;
+      background: #121521;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.8rem;
+      font-family: Consolas, monospace;
+      color: #cbd5e1;
+    }
+    .log-entry {
+      padding: 3px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🎲 실시간 확률 보정 뽑기 시뮬레이터</h1>
+    <p>6개 등급 (90% / 6% / 2.4% / 1% / 0.5% / 0.1%) 및 4가지 실시간 확률 보정 시각화</p>
+  </div>
+  <div class="mode-selector" id="modeSelector">
+    <button class="mode-btn active" data-mode="PRD">1. PRD (의사 난수 분포)</button>
+    <button class="mode-btn" data-mode="SHUFFLE">2. 셔플백 (Shuffle Bag)</button>
+    <button class="mode-btn" data-mode="PITY">3. 천장 시스템 (Soft/Hard Pity)</button>
+    <button class="mode-btn" data-mode="TWORN">4. 2RN (이중 난수 보정)</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- 왼쪽: 뽑기 실행 및 결과 -->
+  <div class="card">
+    <div class="card-title">
+      <span>뽑기 실행 패널</span>
+      <span class="badge" id="totalPullBadge">총 뽑기 횟수: 0회</span>
+    </div>
+
+    <div class="controls">
+      <button class="draw-btn btn-1" onclick="pullMultiple(1)">1회 뽑기</button>
+      <button class="draw-btn btn-10" onclick="pullMultiple(10)">10회 연속 뽑기</button>
+      <button class="draw-btn btn-100" onclick="pullMultiple(100)">100회 고속 시뮬</button>
+      <button class="draw-btn btn-reset" onclick="resetSimulation()">초기화</button>
+    </div>
+
+    <div>
+      <div style="font-size:0.85rem; color:var(--muted); margin-bottom:6px;">최근 획득 결과 (최대 20개 표시 · 등급별 색상 동기화)</div>
+      <div class="result-grid" id="resultGrid">
+        <div style="color:var(--muted); font-size:0.85rem; grid-column: 1 / -1; text-align:center; padding-top:45px;">
+          버튼을 눌러 뽑기를 시작하세요. 우측 확률표와 동일한 색상으로 결과가 표시됩니다.
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div style="font-size:0.85rem; color:var(--muted); margin-bottom:6px;">보정 연산 로그 (난수 판정 및 보정 개입 내역)</div>
+      <div class="log-box" id="logBox"></div>
+    </div>
+  </div>
+
+  <!-- 오른쪽: 실시간 확률 보정 모니터 -->
+  <div class="card">
+    <div class="card-title">
+      <span>실시간 확률 보정 모니터</span>
+      <span class="badge" id="activeModeBadge">모드: PRD</span>
+    </div>
+
+    <div class="monitor-box" id="modeExplanation"></div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>등급</th>
+          <th class="num">기본 확률</th>
+          <th class="num">현재 보정 확률</th>
+          <th class="num">보정 증감</th>
+          <th class="num">획득 수 (실측%)</th>
+        </tr>
+      </thead>
+      <tbody id="probTableBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  /**
+   * 6개 등급 및 기본 확률 (합계 100%)
+   * 90% + 6% + 2.4% + 1% + 0.5% + 0.1% = 100.0%
+   * TIERS의 color 속성이 뽑기 카드와 우측 확률표 양쪽에 100% 동일하게 적용됨
+   */
+  const TIERS = [
+    { id: 0, name: "일반 (Common)",    baseProb: 90.0, color: "#9ca3af", bgTint: "rgba(156, 163, 175, 0.10)" },
+    { id: 1, name: "고급 (Uncommon)",  baseProb: 6.0,  color: "#4ade80", bgTint: "rgba(74, 222, 128, 0.12)" },
+    { id: 2, name: "보급 (Advanced)",  baseProb: 2.4,  color: "#38bdf8", bgTint: "rgba(56, 189, 248, 0.13)" },
+    { id: 3, name: "희귀 (Rare)",      baseProb: 1.0,  color: "#60a5fa", bgTint: "rgba(96, 165, 250, 0.15)" },
+    { id: 4, name: "영웅 (Epic)",      baseProb: 0.5,  color: "#c084fc", bgTint: "rgba(192, 132, 252, 0.16)" },
+    { id: 5, name: "전설 (Legendary)", baseProb: 0.1,  color: "#fbbf24", bgTint: "rgba(251, 191, 36, 0.18)" }
+  ];
+
+  // 전역 상태
+  let currentMode = "PRD";
+  let totalPulls = 0;
+  let counts = new Array(TIERS.length).fill(0);
+  let recentResults = [];
+
+  // 1) PRD 상태 및 목표 확률별 상수 C
+  let prdMisses = new Array(TIERS.length).fill(0);
+  function calcPrdC(p) {
+    if (p >= 0.90) return 0.85;
+    if (p >= 0.06) return 0.0048;
+    if (p >= 0.024) return 0.00081;
+    if (p >= 0.01) return 0.000145;
+    if (p >= 0.005) return 0.000037;
+    return 0.0000015; // 0.1%
+  }
+  const PRD_C = TIERS.map(t => calcPrdC(t.baseProb / 100));
+
+  // 2) 셔플백 (총 1,000장 티켓: 0.1% = 1장, 2.4% = 24장, 90% = 900장)
+  const BAG_SIZE = 1000;
+  let shuffleBag = [];
+  let bagCounts = new Array(TIERS.length).fill(0);
+
+  function refillShuffleBag() {
+    shuffleBag = [];
+    TIERS.forEach((t, idx) => {
+      const tickets = Math.round(t.baseProb * 10); // 100% -> 1000장
+      bagCounts[idx] = tickets;
+      for (let i = 0; i < tickets; i++) {
+        shuffleBag.push(idx);
+      }
+    });
+    for (let i = shuffleBag.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffleBag[i], shuffleBag[j]] = [shuffleBag[j], shuffleBag[i]];
+    }
+  }
+
+  // 3) 천장 시스템 상태
+  let pityRareStack = 0;   // 10회 천장 (희귀 1% 이상 보장)
+  let pityLegendStack = 0; // 80회 소프트 천장 시작, 100회 하드 천장 (전설 0.1% 보장)
+
+  // 4) 2RN 실효 확률 계산
+  function twoRnEffectiveProb(p) {
+    if (p <= 0) return 0;
+    if (p >= 1) return 1;
+    if (p <= 0.5) return 2 * p * p;
+    return 1 - 2 * Math.pow(1 - p, 2);
+  }
+
+  // 모드 전환 버튼 이벤트
+  document.querySelectorAll(".mode-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".mode-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentMode = btn.dataset.mode;
+      document.getElementById("activeModeBadge").textContent = `모드: ${btn.textContent.split(" ")[1]}`;
+      addLog(`[시스템] 보정 모드가 '${btn.textContent}'(으)로 전환되었습니다.`);
+      updateUI();
+    });
+  });
+
+  // 실시간 보정 확률 계산
+  function getEffectiveProbabilities() {
+    let probs = new Array(TIERS.length).fill(0);
+
+    if (currentMode === "PRD") {
+      let remainingProb = 1.0;
+      for (let i = TIERS.length - 1; i >= 1; i--) {
+        const n = prdMisses[i] + 1;
+        const pStage = Math.min(1.0, PRD_C[i] * n);
+        const actual = remainingProb * pStage;
+        probs[i] = actual * 100;
+        remainingProb *= (1 - pStage);
+      }
+      probs[0] = remainingProb * 100;
+    }
+    else if (currentMode === "SHUFFLE") {
+      const totalLeft = shuffleBag.length || BAG_SIZE;
+      for (let i = 0; i < TIERS.length; i++) {
+        probs[i] = (bagCounts[i] / totalLeft) * 100;
+      }
+    }
+    else if (currentMode === "PITY") {
+      probs = TIERS.map(t => t.baseProb);
+
+      // 전설(id 5) 소프트/하드 천장: 80회부터 매회 +5%, 100회째 100%
+      let legendBoost = 0;
+      if (pityLegendStack >= 99) {
+        legendBoost = 99.9;
+      } else if (pityLegendStack >= 79) {
+        legendBoost = Math.min(99.9, (pityLegendStack - 78) * 5.0);
+      }
+
+      if (legendBoost > 0) {
+        const actualAdd = Math.min(probs[0], legendBoost);
+        probs[0] -= actualAdd;
+        probs[5] += actualAdd;
+      }
+
+      // 10회 천장: 9회 연속 희귀(id>=3) 미만이면 10회째 하위 등급 확률을 희귀(id 3)로 이관
+      if (pityRareStack >= 9) {
+        const lowSum = probs[0] + probs[1] + probs[2];
+        if (lowSum > 0) {
+          probs[3] += lowSum;
+          probs[0] = 0;
+          probs[1] = 0;
+          probs[2] = 0;
+        }
+      }
+    }
+    else if (currentMode === "TWORN") {
+      let cumBase = 0;
+      let prevEffCum = 0;
+      for (let i = TIERS.length - 1; i >= 0; i--) {
+        cumBase += TIERS[i].baseProb / 100;
+        const effCum = twoRnEffectiveProb(Math.min(1, cumBase));
+        probs[i] = Math.max(0, (effCum - prevEffCum) * 100);
+        prevEffCum = effCum;
+      }
+    }
+
+    return probs;
+  }
+
+  // 1회 뽑기 실행
+  function drawOnce() {
+    totalPulls++;
+    const currentProbs = getEffectiveProbabilities();
+    let chosenIdx = 0;
+    let logDetail = "";
+
+    if (currentMode === "SHUFFLE") {
+      if (shuffleBag.length === 0) {
+        refillShuffleBag();
+        addLog(`[셔플백] 1,000장 티켓 모두 소진 -> 새 셔플백 자동 리필!`);
+      }
+      chosenIdx = shuffleBag.pop();
+      bagCounts[chosenIdx]--;
+      logDetail = `남은 티켓: ${shuffleBag.length}장 (해당 등급 잔여 ${bagCounts[chosenIdx]}장)`;
+    }
+    else if (currentMode === "TWORN") {
+      const r1 = Math.random();
+      const r2 = Math.random();
+      const rAvg = (r1 + r2) / 2;
+      let acc = 0;
+      for (let i = TIERS.length - 1; i >= 0; i--) {
+        acc += TIERS[i].baseProb / 100;
+        if (rAvg < acc || i === 0) {
+          chosenIdx = i;
+          break;
+        }
+      }
+      logDetail = `R1=${r1.toFixed(4)}, R2=${r2.toFixed(4)} → 2RN평균=${rAvg.toFixed(4)}`;
+    }
+    else {
+      const roll = Math.random() * 100;
+      let acc = 0;
+      for (let i = TIERS.length - 1; i >= 0; i--) {
+        acc += currentProbs[i];
+        if (roll < acc || i === 0) {
+          chosenIdx = i;
+          break;
+        }
+      }
+      logDetail = `난수=${roll.toFixed(4)}% / 적용확률=${currentProbs[chosenIdx].toFixed(3)}%`;
+    }
+
+    // PRD 스택 갱신
+    for (let i = 1; i < TIERS.length; i++) {
+      if (chosenIdx >= i) prdMisses[i] = 0;
+      else prdMisses[i]++;
+    }
+
+    // 천장 스택 갱신
+    if (chosenIdx >= 3) pityRareStack = 0;
+    else pityRareStack++;
+
+    if (chosenIdx === 5) pityLegendStack = 0;
+    else pityLegendStack++;
+
+    counts[chosenIdx]++;
+    recentResults.unshift({
+      pullNum: totalPulls,
+      tier: TIERS[chosenIdx],
+      appliedProb: currentProbs[chosenIdx]
+    });
+    if (recentResults.length > 20) recentResults.pop();
+
+    if (chosenIdx >= 2 || totalPulls <= 30) {
+      addLog(`#${totalPulls} [${TIERS[chosenIdx].name}] 획득 (${logDetail})`);
+    }
+  }
+
+  function pullMultiple(n) {
+    for (let i = 0; i < n; i++) {
+      drawOnce();
+    }
+    if (n >= 10) {
+      addLog(`--- ${n}회 연속 뽑기 완료 (누적 ${totalPulls}회) ---`);
+    }
+    updateUI();
+  }
+
+  function resetSimulation() {
+    totalPulls = 0;
+    counts.fill(0);
+    recentResults = [];
+    prdMisses.fill(0);
+    pityRareStack = 0;
+    pityLegendStack = 0;
+    refillShuffleBag();
+    document.getElementById("logBox").innerHTML = "";
+    addLog("[시스템] 모든 확률 스택과 통계가 초기화되었습니다.");
+    updateUI();
+  }
+
+  function addLog(msg) {
+    const box = document.getElementById("logBox");
+    const div = document.createElement("div");
+    div.className = "log-entry";
+    div.textContent = msg;
+    box.prepend(div);
+    if (box.children.length > 60) {
+      box.removeChild(box.lastChild);
+    }
+  }
+
+  function updateUI() {
+    document.getElementById("totalPullBadge").textContent = `총 뽑기 횟수: ${totalPulls.toLocaleString()}회`;
+
+    // 1. 모드 설명 및 상태 모니터
+    const expBox = document.getElementById("modeExplanation");
+    if (currentMode === "PRD") {
+      expBox.innerHTML = `
+        <h4>📐 PRD (Pseudo-Random Distribution) 보정 작동 중</h4>
+        <p style="color:var(--muted); font-size:0.82rem;">
+          뽑기에 실패할 때마다 다음 시도의 당첨 확률이 <strong>P(N) = C × N</strong> 공식으로 선형 증가하며, 당첨 시 해당 등급의 실패 스택(N)이 0으로 초기화됩니다.
+        </p>
+        <div class="monitor-stats">
+          <div class="stat-pill"><span>보급(2.4%) 미획득 스택</span><strong>${prdMisses[2]}회</strong></div>
+          <div class="stat-pill"><span>희귀(1.0%) 미획득 스택</span><strong>${prdMisses[3]}회</strong></div>
+          <div class="stat-pill"><span>영웅(0.5%) 미획득 스택</span><strong>${prdMisses[4]}회</strong></div>
+          <div class="stat-pill"><span>전설(0.1%) 미획득 스택</span><strong>${prdMisses[5]}회</strong></div>
+        </div>
+      `;
+    } else if (currentMode === "SHUFFLE") {
+      const left = shuffleBag.length;
+      expBox.innerHTML = `
+        <h4>🎒 셔플백 (Shuffle Bag) 보정 작동 중</h4>
+        <p style="color:var(--muted); font-size:0.82rem;">
+          총 <strong>1,000장</strong>의 가상 티켓(0.1% = 1장, 2.4% = 24장)을 주머니에 넣고 무작위로 뽑습니다. 티켓이 소진될 때마다 남은 비율대로 실시간 확률이 변동합니다.
+        </p>
+        <div class="monitor-stats">
+          <div class="stat-pill"><span>주머니 남은 티켓</span><strong>${left.toLocaleString()} / 1,000장</strong></div>
+          <div class="stat-pill"><span>보급(2.4%) 잔여 티켓</span><strong>${bagCounts[2]} / 24장</strong></div>
+          <div class="stat-pill"><span>영웅(0.5%) 잔여 티켓</span><strong>${bagCounts[4]} / 5장</strong></div>
+          <div class="stat-pill"><span>전설(0.1%) 잔여 티켓</span><strong>${bagCounts[5]} / 1장</strong></div>
+        </div>
+      `;
+    } else if (currentMode === "PITY") {
+      expBox.innerHTML = `
+        <h4>🛡️ 천장 시스템 (Soft & Hard Pity) 보정 작동 중</h4>
+        <p style="color:var(--muted); font-size:0.82rem;">
+          <strong>10회</strong>마다 희귀(1%) 이상 확정, <strong>80회</strong>부터 전설(0.1%) 소프트 천장(+5%/회)이 발동하며 <strong>100회</strong>째 전설 100% 확정 지급됩니다.
+        </p>
+        <div class="monitor-stats">
+          <div class="stat-pill"><span>10회 희귀 천장 스택</span><strong>${pityRareStack} / 10회</strong></div>
+          <div class="stat-pill"><span>100회 전설 천장 스택</span><strong>${pityLegendStack} / 100회</strong></div>
+          <div class="stat-pill"><span>소프트 천장 상태</span><strong>${pityLegendStack >= 79 ? '발동 중!' : '대기 (80회~)'}</strong></div>
+          <div class="stat-pill"><span>다음 뽑기 전설 확률</span><strong>${getEffectiveProbabilities()[5].toFixed(2)}%</strong></div>
+        </div>
+      `;
+    } else if (currentMode === "TWORN") {
+      expBox.innerHTML = `
+        <h4>🎲 2RN (Two Random Numbers) 이중 난수 보정 작동 중</h4>
+        <p style="color:var(--muted); font-size:0.82rem;">
+          난수 2개를 뽑아 평균값 <strong>(R1 + R2) / 2</strong>로 판정합니다. 높은 확률(50% 초과)은 체감보다 더 잘 나오고, 낮은 확률은 평균 회귀 성향이 강해집니다.
+        </p>
+        <div class="monitor-stats">
+          <div class="stat-pill"><span>난수 분포 형태</span><strong>삼각 분포 (중앙 집중)</strong></div>
+          <div class="stat-pill"><span>일반(90%) 실효 확률</span><strong>98.00% (+8.00%)</strong></div>
+        </div>
+      `;
+    }
+
+    // 2. 오른쪽 확률 비교 테이블 (TIERS의 color 직접 바인딩)
+    const effProbs = getEffectiveProbabilities();
+    const tbody = document.getElementById("probTableBody");
+    tbody.innerHTML = "";
+
+    TIERS.forEach((t, idx) => {
+      const base = t.baseProb;
+      const eff = effProbs[idx];
+      const diff = eff - base;
+      const actualPct = totalPulls > 0 ? ((counts[idx] / totalPulls) * 100).toFixed(2) : "0.00";
+
+      let diffClass = "diff-zero";
+      let diffText = "0.000%";
+      if (diff > 0.0001) {
+        diffClass = "diff-up";
+        diffText = `+${diff.toFixed(3)}% ▲`;
+      } else if (diff < -0.0001) {
+        diffClass = "diff-down";
+        diffText = `${diff.toFixed(3)}% ▼`;
+      }
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>
+          <span style="color:${t.color}; font-weight:bold;">■ ${t.name}</span>
+          <div class="bar-wrap">
+            <div class="bar-fill" style="width:${Math.min(100, eff)}%; background:${t.color};"></div>
+          </div>
+        </td>
+        <td class="num">${base.toFixed(1)}%</td>
+        <td class="num" style="font-weight:bold; color:${t.color};">${eff.toFixed(3)}%</td>
+        <td class="num ${diffClass}">${diffText}</td>
+        <td class="num">${counts[idx]}회 (${actualPct}%)</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    // 3. 왼쪽 뽑기 결과 카드 (TIERS의 color & bgTint 동일 바인딩)
+    const grid = document.getElementById("resultGrid");
+    if (recentResults.length > 0) {
+      grid.innerHTML = "";
+      recentResults.forEach(item => {
+        const t = item.tier;
+        const div = document.createElement("div");
+        div.className = "item-card";
+        div.style.borderColor = t.color;
+        div.style.backgroundColor = t.bgTint;
+        if (t.id === 5) {
+          div.style.boxShadow = `0 0 12px ${t.color}66`;
+        }
+        div.innerHTML = `
+          <div class="item-grade" style="color:${t.color};">#${item.pullNum} · ${t.baseProb.toFixed(1)}%</div>
+          <div class="item-name" style="color:${t.color};">${t.name.split(" ")[0]}</div>
+          <div class="item-prob">보정 ${item.appliedProb.toFixed(2)}%</div>
+        `;
+        grid.appendChild(div);
+      });
+    }
+  }
+
+  // 초기화 및 시작
+  refillShuffleBag();
+  addLog("[시스템] 6개 등급(90% / 6% / 2.4% / 1% / 0.5% / 0.1%) 시뮬레이터가 준비되었습니다.");
+  updateUI();
+</script>
+</body>
+</html>

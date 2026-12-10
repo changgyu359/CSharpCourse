@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>2.5D 수류탄 포물선 투척 & 바운스 데모 v2</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #0f172a;
+    color: #f8fafc;
+    font-family: 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    border: 2px solid #334155;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    background: #1e293b;
+  }
+  canvas {
+    display: block;
+    cursor: crosshair;
+  }
+  #ui-panel {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(6px);
+    padding: 14px 18px;
+    border-radius: 10px;
+    border: 1px solid #334155;
+    font-size: 13px;
+    line-height: 1.6;
+    pointer-events: auto;
+    width: 300px;
+  }
+  #ui-panel h2 {
+    font-size: 15px;
+    color: #38bdf8;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .control-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+  }
+  .control-row label {
+    color: #cbd5e1;
+    font-size: 12px;
+  }
+  input[type="range"] {
+    width: 110px;
+    accent-color: #38bdf8;
+  }
+  .toggle-btn {
+    background: #334155;
+    color: #f8fafc;
+    border: 1px solid #475569;
+    padding: 4px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: background 0.15s;
+  }
+  .toggle-btn.active {
+    background: #0284c7;
+    border-color: #38bdf8;
+  }
+  #legend {
+    position: absolute;
+    bottom: 16px;
+    left: 16px;
+    background: rgba(15, 23, 42, 0.85);
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    font-size: 12px;
+    color: #cbd5e1;
+    pointer-events: none;
+    line-height: 1.5;
+  }
+  .badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: bold;
+    font-size: 11px;
+    color: #0f172a;
+    margin-right: 4px;
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="gameCanvas" width="1024" height="640"></canvas>
+
+  <div id="ui-panel">
+    <h2>💣 2.5D 수류탄 궤적 & 직격 폭발</h2>
+    <div style="color:#94a3b8; font-size:12px;">
+      • <b>WASD / 방향키</b>: 플레이어 이동<br>
+      • <b>마우스 이동</b>: 착탄 목표 지점 조준<br>
+      • <b>클릭 홀드 & 떼기</b>: 투척 높이/파워 조절 후 투척<br>
+      • <b>R 키</b>: 표적(더미) 재배치
+    </div>
+
+    <div class="control-row">
+      <label>투척 최고 높이 (Z축)</label>
+      <input type="range" id="arcHeightSlider" min="80" max="280" value="170">
+    </div>
+    <div class="control-row">
+      <label>신관 시간 (초)</label>
+      <input type="range" id="fuseSlider" min="1.2" max="3.5" step="0.1" value="2.2">
+    </div>
+    <div class="control-row">
+      <label>3D 보조선(그림자/수직선)</label>
+      <button id="guideToggle" class="toggle-btn active">ON</button>
+    </div>
+  </div>
+
+  <div id="legend">
+    <div><span class="badge" style="background:#ef4444; color:#fff;">직격 조준</span> 궤적이 적(높이 포함)과 닿으면 <b style="color:#fca5a5;">붉은색 + 즉시 폭발 표시</b></div>
+    <div><span class="badge" style="background:#38bdf8;">빗나감 예상</span> 적에게 닿지 않으면 <b style="color:#7dd3fc;">1차 포물선</b> + <b style="color:#fbbf24;">이후 바운스·구르기 경로</b>까지 표시</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const arcHeightSlider = document.getElementById('arcHeightSlider');
+const fuseSlider = document.getElementById('fuseSlider');
+const guideToggle = document.getElementById('guideToggle');
+
+let showGuides = true;
+guideToggle.addEventListener('click', () => {
+  showGuides = !showGuides;
+  guideToggle.textContent = showGuides ? 'ON' : 'OFF';
+  guideToggle.classList.toggle('active', showGuides);
+});
+
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyR') spawnDummies();
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+const mouse = { x: canvas.width * 0.65, y: canvas.height * 0.5, isDown: false, charge: 0 };
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0) {
+    mouse.isDown = true;
+    mouse.charge = 0;
+  }
+});
+window.addEventListener('mouseup', e => {
+  if (e.button === 0 && mouse.isDown) {
+    mouse.isDown = false;
+    throwGrenade();
+  }
+});
+
+// 게임 상태
+const player = {
+  x: 240,
+  y: 340,
+  radius: 18,
+  speed: 240
+};
+
+let grenades = [];
+let particles = [];
+let shockwaves = [];
+let scorchMarks = [];
+let dummies = [];
+let screenShake = 0;
+
+function spawnDummies() {
+  dummies = [];
+  const positions = [
+    { x: 640, y: 220 },
+    { x: 760, y: 340 },
+    { x: 620, y: 460 },
+    { x: 840, y: 240 },
+    { x: 820, y: 470 }
+  ];
+  for (const pos of positions) {
+    dummies.push({
+      x: pos.x,
+      y: pos.y,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      hp: 100,
+      maxHp: 100,
+      hitFlash: 0,
+      radius: 20,
+      height: 44 // 적의 3D 신장(Z축 판정 높이)
+    });
+  }
+}
+spawnDummies();
+
+// 수류탄 초기 발사 파라미터 계산 (실제 투척과 궤적 예측이 100% 동일한 수식 사용)
+function getLaunchParams() {
+  const startX = player.x;
+  const startY = player.y;
+  const startZ = 24;
+
+  const chargeBonus = 1 + mouse.charge * 0.35;
+  const dx = mouse.x - startX;
+  const dy = mouse.y - startY;
+
+  const targetX = startX + dx * Math.min(1.15, 0.85 + mouse.charge * 0.3);
+  const targetY = startY + dy * Math.min(1.15, 0.85 + mouse.charge * 0.3);
+
+  const gravity = 980;
+  const apexZ = parseFloat(arcHeightSlider.value) * chargeBonus;
+  const vz = Math.sqrt(2 * gravity * Math.max(20, apexZ - startZ));
+
+  const tUp = vz / gravity;
+  const tDown = Math.sqrt((2 * apexZ) / gravity);
+  const flightTime = tUp + tDown;
+
+  const vx = (targetX - startX) / flightTime;
+  const vy = (targetY - startY) / flightTime;
+
+  return {
+    x: startX,
+    y: startY,
+    z: startZ,
+    vx,
+    vy,
+    vz,
+    gravity,
+    fuse: parseFloat(fuseSlider.value),
+    targetX,
+    targetY
+  };
+}
+
+// 3D 원기둥 기반 수류탄-적 충돌 판정 (지면 거리 + 높이 Z 범위 체크)
+function checkEnemyHit(gx, gy, gz, gRadius = 8) {
+  for (const d of dummies) {
+    if (d.hp <= 0) continue; // 이미 쓰러진 적은 통과 (살아있는 적만 직격 판정)
+    const distXY = Math.hypot(d.x - gx, d.y - gy);
+    const inHorizontal = distXY <= (d.radius + gRadius);
+    const inVertical = (gz >= d.z - gRadius) && (gz <= d.z + d.height + gRadius);
+    if (inHorizontal && inVertical) {
+      return d;
+    }
+  }
+  return null;
+}
+
+// 수류탄 투척 실행
+function throwGrenade() {
+  const p = getLaunchParams();
+  grenades.push({
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    vx: p.vx,
+    vy: p.vy,
+    vz: p.vz,
+    gravity: p.gravity,
+    bounces: 0,
+    maxBounces: 3,
+    fuse: p.fuse,
+    maxFuse: p.fuse,
+    rotation: 0,
+    spinSpeed: (p.vx >= 0 ? 1 : -1) * 11,
+    trail: []
+  });
+}
+
+// 폭발 연출
+function explode(x, y, z = 0) {
+  screenShake = 15;
+
+  // 바닥 그을음 자국
+  scorchMarks.push({ x, y, radius: 52, alpha: 0.58 });
+  if (scorchMarks.length > 15) scorchMarks.shift();
+
+  // 충격파 링
+  shockwaves.push({ x, y, radius: 10, maxRadius: 145, alpha: 1 });
+
+  // 불꽃 & 연기 & 파편 파티클
+  for (let i = 0; i < 42; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 80 + Math.random() * 290;
+    const vz = 120 + Math.random() * 320;
+    const isFire = i < 24;
+    particles.push({
+      x,
+      y,
+      z: Math.max(4, z) + Math.random() * 12,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      vz,
+      gravity: isFire ? 650 : 300,
+      size: isFire ? (5 + Math.random() * 7) : (8 + Math.random() * 10),
+      color: isFire
+        ? (Math.random() > 0.4 ? '#fb923c' : '#facc15')
+        : '#64748b',
+      life: 0,
+      maxLife: isFire ? (0.35 + Math.random() * 0.35) : (0.6 + Math.random() * 0.5),
+      type: isFire ? 'fire' : 'smoke'
+    });
+  }
+
+  // 범위 내 표적 넉백 및 대미지
+  const blastRadius = 145;
+  for (const d of dummies) {
+    const dist = Math.hypot(d.x - x, d.y - y);
+    if (dist < blastRadius) {
+      const ratio = 1 - dist / blastRadius;
+      const angle = Math.atan2(d.y - y, d.x - x);
+      d.vx += Math.cos(angle) * 340 * ratio;
+      d.vy += Math.sin(angle) * 340 * ratio;
+      d.vz = 230 * ratio;
+      d.hp = Math.max(0, d.hp - Math.round(95 * ratio));
+      d.hitFlash = 0.28;
+    }
+  }
+}
+
+// 단일 스텝 물리 시뮬레이션 (실제 update와 궤적 예측 시뮬레이터가 공유)
+function stepGrenadePhysics(state, dt) {
+  state.fuse -= dt;
+  state.x += state.vx * dt;
+  state.y += state.vy * dt;
+  state.z += state.vz * dt;
+  state.vz -= state.gravity * dt;
+
+  let bouncedNow = false;
+
+  if (state.z <= 0) {
+    state.z = 0;
+    if (Math.abs(state.vz) > 65 && state.bounces < state.maxBounces) {
+      state.vz = -state.vz * 0.52;
+      state.vx *= 0.68;
+      state.vy *= 0.68;
+      state.bounces++;
+      bouncedNow = true;
+    } else {
+      state.vz = 0;
+      state.vx *= Math.pow(0.08, dt);
+      state.vy *= Math.pow(0.08, dt);
+    }
+  }
+
+  // 벽 경계 반사
+  if (state.x < 30 || state.x > canvas.width - 30) {
+    state.vx *= -0.7;
+    state.x = Math.max(30, Math.min(canvas.width - 30, state.x));
+    bouncedNow = true;
+  }
+  if (state.y < 50 || state.y > canvas.height - 30) {
+    state.vy *= -0.7;
+    state.y = Math.max(50, Math.min(canvas.height - 30, state.y));
+    bouncedNow = true;
+  }
+
+  return bouncedNow;
+}
+
+// 예비 궤적 전체 시뮬레이션 (직격 여부 판정 + 빗나갈 시 바운스/구르기 전체 경로 추적)
+function simulatePreviewTrajectory() {
+  const p = getLaunchParams();
+  const sim = {
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    vx: p.vx,
+    vy: p.vy,
+    vz: p.vz,
+    gravity: p.gravity,
+    bounces: 0,
+    maxBounces: 3,
+    fuse: p.fuse
+  };
+
+  const primaryPoints = [{ x: sim.x, y: sim.y, z: sim.z, screenY: sim.y - sim.z }];
+  const bouncePoints = [];
+  const bounceMarkers = [];
+
+  let hitEnemy = null;
+  let hitPoint = null;
+  let hasBouncedOnce = false;
+
+  const simDt = 1 / 60; // 60fps 기준 정밀 시뮬레이션
+  const maxSteps = Math.ceil(sim.fuse / simDt);
+
+  for (let step = 0; step < maxSteps; step++) {
+    const bounced = stepGrenadePhysics(sim, simDt);
+
+    if (bounced && !hasBouncedOnce && sim.z === 0) {
+      hasBouncedOnce = true;
+      bounceMarkers.push({ x: sim.x, y: sim.y, type: 'firstLand' });
+      bouncePoints.push({ x: sim.x, y: sim.y, z: sim.z, screenY: sim.y - sim.z });
+    } else if (bounced) {
+      bounceMarkers.push({ x: sim.x, y: sim.y, type: 'subBounce' });
+    }
+
+    // 1. 적 직격 체크 (발사 직후 0.05초 유예)
+    if (step > 3) {
+      const hit = checkEnemyHit(sim.x, sim.y, sim.z, 8);
+      if (hit) {
+        hitEnemy = hit;
+        hitPoint = { x: sim.x, y: sim.y, z: sim.z, screenY: sim.y - sim.z };
+        if (!hasBouncedOnce) {
+          primaryPoints.push(hitPoint);
+        } else {
+          bouncePoints.push(hitPoint);
+        }
+        break; // 적을 맞추면 즉시 폭발하므로 궤적 시뮬레이션 종료
+      }
+    }
+
+    // 2. 포인트 샘플링 (2프레임마다 기록)
+    if (step % 2 === 0 || sim.fuse <= 0) {
+      const pt = { x: sim.x, y: sim.y, z: sim.z, screenY: sim.y - sim.z };
+      if (!hasBouncedOnce) {
+        primaryPoints.push(pt);
+      } else {
+        bouncePoints.push(pt);
+      }
+    }
+
+    if (sim.fuse <= 0) break;
+  }
+
+  const finalPoint = hitPoint || { x: sim.x, y: sim.y, z: sim.z, screenY: sim.y - sim.z };
+
+  return {
+    primaryPoints,
+    bouncePoints,
+    bounceMarkers,
+    hitEnemy,
+    hitPoint,
+    finalPoint,
+    targetX: p.targetX,
+    targetY: p.targetY
+  };
+}
+
+let lastTime = performance.now();
+
+function update(dt) {
+  // 플레이어 이동
+  let moveX = 0, moveY = 0;
+  if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+  if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+  if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+  if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+  if (moveX !== 0 || moveY !== 0) {
+    const len = Math.hypot(moveX, moveY);
+    player.x += (moveX / len) * player.speed * dt;
+    player.y += (moveY / len) * player.speed * dt;
+    player.x = Math.max(40, Math.min(canvas.width - 40, player.x));
+    player.y = Math.max(60, Math.min(canvas.height - 40, player.y));
+  }
+
+  // 차징 게이지 업데이트
+  if (mouse.isDown) {
+    mouse.charge = Math.min(1, mouse.charge + dt * 1.4);
+  }
+
+  // 수류탄 물리 업데이트
+  for (let i = grenades.length - 1; i >= 0; i--) {
+    const g = grenades[i];
+
+    // 궤적 기록
+    g.trail.push({ x: g.x, y: g.y, z: g.z, screenY: g.y - g.z, alpha: 1 });
+    if (g.trail.length > 26) g.trail.shift();
+
+    const prevBounces = g.bounces;
+    const bounced = stepGrenadePhysics(g, dt);
+    g.rotation += g.spinSpeed * dt;
+
+    if (bounced) {
+      g.spinSpeed *= 0.65;
+      // 바운스 먼지 파티클
+      if (g.bounces > prevBounces) {
+        for (let p = 0; p < 6; p++) {
+          const ang = Math.random() * Math.PI * 2;
+          particles.push({
+            x: g.x,
+            y: g.y,
+            z: 2,
+            vx: Math.cos(ang) * (30 + Math.random() * 40),
+            vy: Math.sin(ang) * (30 + Math.random() * 40),
+            vz: 30 + Math.random() * 40,
+            gravity: 250,
+            size: 4 + Math.random() * 3,
+            color: '#94a3b8',
+            life: 0,
+            maxLife: 0.35,
+            type: 'dust'
+          });
+        }
+      }
+    } else if (g.z === 0) {
+      g.spinSpeed *= Math.pow(0.05, dt);
+    }
+
+    // 궤적 페이드
+    for (const tr of g.trail) {
+      tr.alpha -= dt * 2.6;
+    }
+
+    // [1번 요구사항] 적을 맞추면 수류탄 즉시 폭발!
+    const directHitEnemy = checkEnemyHit(g.x, g.y, g.z, 8);
+    if (directHitEnemy) {
+      explode(g.x, g.y, g.z);
+      grenades.splice(i, 1);
+      continue;
+    }
+
+    // 신관 시간 만료 시 폭발
+    if (g.fuse <= 0) {
+      explode(g.x, g.y, g.z);
+      grenades.splice(i, 1);
+    }
+  }
+
+  // 더미(표적) 업데이트
+  for (const d of dummies) {
+    d.x += d.vx * dt;
+    d.y += d.vy * dt;
+    d.z += d.vz * dt;
+    if (d.z > 0) {
+      d.vz -= 780 * dt;
+    } else {
+      d.z = 0;
+      d.vz = 0;
+      d.vx *= Math.pow(0.02, dt);
+      d.vy *= Math.pow(0.02, dt);
+    }
+    if (d.hitFlash > 0) d.hitFlash -= dt;
+  }
+
+  // 파티클 업데이트
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life += dt;
+    if (p.life >= p.maxLife) {
+      particles.splice(i, 1);
+      continue;
+    }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z = Math.max(0, p.z + p.vz * dt);
+    p.vz -= p.gravity * dt;
+  }
+
+  // 충격파 업데이트
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const sw = shockwaves[i];
+    sw.radius += 440 * dt;
+    sw.alpha -= dt * 2.4;
+    if (sw.alpha <= 0) shockwaves.splice(i, 1);
+  }
+
+  if (screenShake > 0) {
+    screenShake = Math.max(0, screenShake - dt * 45);
+  }
+}
+
+function drawGridBackground() {
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.lineWidth = 1;
+  const stepX = 64;
+  const stepY = 48;
+
+  for (let x = 0; x <= canvas.width; x += stepX) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, canvas.height);
+    ctx.stroke();
+  }
+  for (let y = 0; y <= canvas.height; y += stepY) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(canvas.width, y);
+    ctx.stroke();
+  }
+}
+
+// [2번 요구사항] 적 직격 시 즉시 폭발 표시 / 빗나갈 시 바운스 후 최종 정지점까지 궤적 그리기
+function drawPreview() {
+  const sim = simulatePreviewTrajectory();
+  const isHit = sim.hitEnemy !== null;
+
+  ctx.save();
+
+  // 1. 지면 그림자 투영선 (바닥 경로)
+  ctx.strokeStyle = isHit ? 'rgba(239, 68, 68, 0.35)' : 'rgba(148, 163, 184, 0.3)';
+  ctx.setLineDash([4, 4]);
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  sim.primaryPoints.forEach((pt, idx) => {
+    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  });
+  if (!isHit && sim.bouncePoints.length > 0) {
+    sim.bouncePoints.forEach(pt => ctx.lineTo(pt.x, pt.y));
+  }
+  ctx.stroke();
+
+  // 2. 1차 비행 포물선 궤적 (공중 Y - Z)
+  ctx.strokeStyle = isHit
+    ? 'rgba(239, 68, 68, 0.92)'
+    : (mouse.isDown ? 'rgba(250, 204, 21, 0.85)' : 'rgba(56, 189, 248, 0.75)');
+  ctx.setLineDash([6, 5]);
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  sim.primaryPoints.forEach((pt, idx) => {
+    if (idx === 0) ctx.moveTo(pt.x, pt.screenY);
+    else ctx.lineTo(pt.x, pt.screenY);
+  });
+  ctx.stroke();
+
+  // 3. 적을 맞추지 못했을 때: 통통 튀며 구르는 추가 바운스 궤적 렌더링
+  if (sim.bouncePoints.length > 1) {
+    ctx.strokeStyle = isHit ? 'rgba(248, 113, 113, 0.9)' : 'rgba(251, 191, 36, 0.92)';
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    sim.bouncePoints.forEach((pt, idx) => {
+      if (idx === 0) ctx.moveTo(pt.x, pt.screenY);
+      else ctx.lineTo(pt.x, pt.screenY);
+    });
+    ctx.stroke();
+  }
+
+  ctx.setLineDash([]);
+
+  // 4. 바운스 지점 마커 (바닥에 닿아 튕기는 지점 표시)
+  for (const bm of sim.bounceMarkers) {
+    ctx.save();
+    ctx.translate(bm.x, bm.y);
+    ctx.scale(1, 0.65);
+    ctx.strokeStyle = bm.type === 'firstLand' ? '#38bdf8' : '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, bm.type === 'firstLand' ? 13 : 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 5. 최종 결과 마커 (적 직격 시 폭발 X마크 / 빗나갈 시 최종 폭발 위치 & 폭발 반경 미리보기)
+  if (isHit && sim.hitPoint) {
+    const hx = sim.hitPoint.x;
+    const hy = sim.hitPoint.screenY;
+
+    // 직격 예정 적 하이라이트 링
+    ctx.save();
+    ctx.translate(sim.hitEnemy.x, sim.hitEnemy.y + 16);
+    ctx.scale(1, 0.55);
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, sim.hitEnemy.radius + 7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 공중 직격 폭발 아이콘 (X + 원)
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(hx - 6, hy - 6);
+    ctx.lineTo(hx + 6, hy + 6);
+    ctx.moveTo(hx + 6, hy - 6);
+    ctx.lineTo(hx - 6, hy + 6);
+    ctx.stroke();
+
+    ctx.fillStyle = '#fca5a5';
+    ctx.font = 'bold 12px Malgun Gothic, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('직격 폭발!', hx, hy - 20);
+  } else {
+    // 빗나가서 신관 종료 시 폭발하는 최종 위치 표시
+    const fx = sim.finalPoint.x;
+    const fy = sim.finalPoint.y;
+
+    // 폭발 반경(145px) 은은한 원근 가이드
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.scale(1, 0.65);
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 145, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 최종 정지/폭발 지점 링
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 11px Malgun Gothic, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('최종 폭발 지점', fx, fy - 16);
+  }
+
+  ctx.restore();
+}
+
+function drawGrenade(g) {
+  const screenX = g.x;
+  const screenY = g.y - g.z;
+
+  // 1. 지면 그림자
+  const heightRatio = Math.min(1, g.z / 260);
+  const shadowScale = 1 - heightRatio * 0.55;
+  const shadowAlpha = 0.5 - heightRatio * 0.3;
+
+  ctx.save();
+  ctx.translate(g.x, g.y);
+  ctx.scale(1, 0.6);
+  ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(0.12, shadowAlpha)})`;
+  ctx.beginPath();
+  ctx.arc(0, 0, 11 * shadowScale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 2. 높이 보조선
+  if (showGuides && g.z > 4) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(g.x, g.y);
+    ctx.lineTo(screenX, screenY);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 3. 비행 잔상 궤적
+  for (let i = 1; i < g.trail.length; i++) {
+    const prev = g.trail[i - 1];
+    const curr = g.trail[i];
+    if (curr.alpha <= 0) continue;
+    ctx.strokeStyle = `rgba(251, 191, 36, ${curr.alpha * 0.45})`;
+    ctx.lineWidth = 3 * (i / g.trail.length);
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.screenY);
+    ctx.lineTo(curr.x, curr.screenY);
+    ctx.stroke();
+  }
+
+  // 4. 수류탄 본체 (원근 스케일)
+  const perspectiveScale = 1 + (g.z / 240) * 0.65;
+
+  ctx.save();
+  ctx.translate(screenX, screenY);
+  ctx.scale(perspectiveScale, perspectiveScale);
+  ctx.rotate(g.rotation);
+
+  ctx.fillStyle = '#365314';
+  ctx.strokeStyle = '#a3e635';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 7, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(-3, -12, 6, 3);
+
+  const blinkFreq = g.fuse < 0.8 ? 22 : 8;
+  const isLit = Math.sin(g.fuse * blinkFreq * Math.PI) > 0;
+  ctx.fillStyle = isLit ? '#ef4444' : '#7f1d1d';
+  ctx.beginPath();
+  ctx.arc(0, 0, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // 5. 신관 타이머 원형 게이지
+  const fuseRatio = Math.max(0, g.fuse / g.maxFuse);
+  ctx.save();
+  ctx.strokeStyle = fuseRatio < 0.3 ? '#ef4444' : '#facc15';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(screenX, screenY - 18 * perspectiveScale, 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fuseRatio);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function draw() {
+  ctx.save();
+  if (screenShake > 0) {
+    const sx = (Math.random() - 0.5) * screenShake;
+    const sy = (Math.random() - 0.5) * screenShake;
+    ctx.translate(sx, sy);
+  }
+
+  drawGridBackground();
+
+  // 바닥 그을음
+  for (const sm of scorchMarks) {
+    ctx.save();
+    ctx.translate(sm.x, sm.y);
+    ctx.scale(1, 0.65);
+    const grad = ctx.createRadialGradient(0, 0, 5, 0, 0, sm.radius);
+    grad.addColorStop(0, `rgba(15, 23, 42, ${sm.alpha})`);
+    grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, sm.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 조준 가이드라인
+  drawPreview();
+
+  // 깊이 정렬(Depth Sorting)
+  const renderList = [];
+
+  renderList.push({
+    sortY: player.y,
+    drawFn: () => {
+      ctx.save();
+      ctx.translate(player.x, player.y + 14);
+      ctx.scale(1, 0.5);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath();
+      ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const ang = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(player.x + Math.cos(ang) * 12, player.y + Math.sin(ang) * 12, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (mouse.isDown) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(player.x - 22, player.y - 32, 44, 6);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(player.x - 21, player.y - 31, 42 * mouse.charge, 4);
+      }
+    }
+  });
+
+  for (const d of dummies) {
+    renderList.push({
+      sortY: d.y,
+      drawFn: () => {
+        const sy = d.y - d.z;
+        ctx.save();
+        ctx.translate(d.x, d.y + 16);
+        ctx.scale(1, 0.5);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.beginPath();
+        ctx.arc(0, 0, d.radius * (1 - d.z / 300), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.fillStyle = d.hitFlash > 0 ? '#ffffff' : (d.hp > 0 ? '#f43f5e' : '#475569');
+        ctx.strokeStyle = d.hp > 0 ? '#fda4af' : '#64748b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(d.x, sy, d.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(d.x - 20, sy - 30, 40, 5);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(d.x - 19, sy - 29, 38 * (d.hp / d.maxHp), 3);
+      }
+    });
+  }
+
+  for (const g of grenades) {
+    renderList.push({
+      sortY: g.y,
+      drawFn: () => drawGrenade(g)
+    });
+  }
+
+  renderList.sort((a, b) => a.sortY - b.sortY);
+  for (const item of renderList) {
+    item.drawFn();
+  }
+
+  // 충격파 렌더링
+  for (const sw of shockwaves) {
+    ctx.save();
+    ctx.translate(sw.x, sw.y);
+    ctx.scale(1, 0.65);
+    ctx.strokeStyle = `rgba(251, 146, 60, ${sw.alpha})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, sw.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 파티클 렌더링
+  for (const p of particles) {
+    const alpha = 1 - p.life / p.maxLife;
+    const scale = 1 + (p.z / 200) * 0.5;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - p.z, p.size * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
