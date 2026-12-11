@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>GOAP AI 실시간 탑뷰 슈팅 게임</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+  body { background: #12151c; color: #e2e8f0; display: flex; height: 100vh; overflow: hidden; }
+  #game-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0d1017; position: relative; }
+  canvas { background: #1a202c; border: 2px solid #2d3748; box-shadow: 0 10px 30px rgba(0,0,0,0.6); cursor: crosshair; }
+  #controls-bar { margin-top: 10px; display: flex; gap: 12px; align-items: center; font-size: 13px; color: #a0aec0; }
+  button { background: #2b6cb0; color: white; border: none; padding: 6px 14px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+  button:hover { background: #3182ce; }
+  button.secondary { background: #4a5568; }
+  button.secondary:hover { background: #718096; }
+
+  #sidebar { width: 400px; background: #171c26; border-left: 2px solid #2d3748; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
+  h2 { font-size: 16px; color: #63b3ed; border-bottom: 1px solid #2d3748; padding-bottom: 6px; margin-bottom: 6px; }
+  .card { background: #1e2533; border: 1px solid #2d3748; border-radius: 6px; padding: 12px; }
+  .state-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .state-item { background: #141923; padding: 8px; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  .badge { padding: 2px 8px; border-radius: 10px; font-weight: bold; font-size: 12px; }
+  .badge.true { background: #2f855a; color: #f0fff4; }
+  .badge.false { background: #9b2c2c; color: #fff5f5; }
+  .badge.num { background: #2b6cb0; color: #ebf8ff; }
+
+  .plan-box { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 36px; }
+  .plan-step { background: #2d3748; border: 1px solid #4a5568; padding: 5px 10px; border-radius: 4px; font-size: 12px; font-weight: bold; }
+  .plan-step.active { background: #d69e2e; color: #1a202c; border-color: #ecc94b; }
+  .plan-arrow { color: #718096; font-weight: bold; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+  th, td { border-bottom: 1px solid #2d3748; padding: 6px 4px; text-align: left; vertical-align: top; }
+  th { color: #90cdf4; font-weight: bold; }
+  .cost-tag { color: #f6ad55; font-weight: bold; }
+  .log-box { max-height: 110px; overflow-y: auto; font-size: 12px; color: #cbd5e0; background: #11151d; padding: 8px; border-radius: 4px; line-height: 1.5; }
+</style>
+</head>
+<body>
+
+<div id="game-wrap">
+  <canvas id="gameCanvas" width="820" height="600"></canvas>
+  <div id="controls-bar">
+    <span>조작: <b>WASD</b> 이동 | <b>마우스 좌클릭</b> 사격 | <b>R</b> 재장전 | <b>G</b> 수류탄</span>
+    <button id="btnReset">전투 초기화</button>
+    <button id="btnToggleAI" class="secondary">AI 일시정지</button>
+  </div>
+</div>
+
+<div id="sidebar">
+  <div class="card">
+    <h2>1. AI 월드 상태 (World State)</h2>
+    <div class="state-grid" id="worldStateUI"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. GOAP 최소 비용 계획 (A* Plan)</h2>
+    <div style="font-size:12px; color:#a0aec0; margin-bottom:6px;">
+      목표(Goal): <b id="currentGoal" style="color:#68d391;">적 제압 / 생존</b> | 총 비용: <b id="totalCost" style="color:#f6ad55;">0</b>
+    </div>
+    <div class="plan-box" id="planUI"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. 행동별 전제조건 · 효과 · 비용 (Actions)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>행동</th>
+          <th>전제조건</th>
+          <th>효과</th>
+          <th>비용</th>
+        </tr>
+      </thead>
+      <tbody id="actionTableBody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>4. 실시간 의사결정 로그</h2>
+    <div class="log-box" id="logBox"></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// 맵 구조물: 엄폐물(Covers)과 탄약 보급소(AmmoCrate)
+const covers = [
+  { x: 200, y: 150, w: 60, h: 120 },
+  { x: 540, y: 150, w: 60, h: 120 },
+  { x: 200, y: 360, w: 60, h: 120 },
+  { x: 540, y: 360, w: 60, h: 120 },
+  { x: 370, y: 260, w: 80, h: 80 }
+];
+
+const ammoCrates = [
+  { x: 100, y: 90, r: 16 },
+  { x: 720, y: 510, r: 16 }
+];
+
+// GOAP 행동 정의 (전제조건, 효과, 기본 비용)
+const GOAP_ACTIONS = [
+  {
+    id: 'shoot',
+    name: '사격',
+    preDesc: '장전: O, 엄폐/안전 확보',
+    effDesc: '제압: O, 탄약 -1',
+    baseCost: 2,
+    checkPreconditions: (s) => s.loaded === true && s.ammo > 0 && (!s.suppressed || s.inCover),
+    applyEffects: (s) => { s.suppressedEnemy = true; s.ammo = Math.max(0, s.ammo - 1); if (s.ammo === 0) s.loaded = false; },
+    getCost: (s, ctx) => s.nearEnemy ? 4 : 2
+  },
+  {
+    id: 'reload',
+    name: '재장전',
+    preDesc: '장전: X, 탄약 > 0',
+    effDesc: '장전: O',
+    baseCost: 2,
+    checkPreconditions: (s) => s.loaded === false && s.ammo > 0,
+    applyEffects: (s) => { s.loaded = true; },
+    getCost: (s, ctx) => s.inCover ? 1 : 3
+  },
+  {
+    id: 'resupply',
+    name: '탄약 증가',
+    preDesc: '탄약: 0',
+    effDesc: '탄약 +6, 장전: O',
+    baseCost: 4,
+    checkPreconditions: (s) => s.ammo === 0,
+    applyEffects: (s) => { s.ammo = 6; s.loaded = true; },
+    getCost: (s, ctx) => 4
+  },
+  {
+    id: 'grenade',
+    name: '수류탄 던지기',
+    preDesc: '수류탄: O, 제압: O',
+    effDesc: '제압: O (광역 제압), 수류탄 -1',
+    baseCost: 3,
+    checkPreconditions: (s) => s.grenade > 0 && (s.suppressed || !s.nearEnemy),
+    applyEffects: (s) => { s.suppressedEnemy = true; s.grenade = Math.max(0, s.grenade - 1); },
+    getCost: (s, ctx) => (s.suppressed ? 2 : 5)
+  },
+  {
+    id: 'approach',
+    name: '다가가기',
+    preDesc: '근처적: X',
+    effDesc: '근처적: O',
+    baseCost: 2,
+    checkPreconditions: (s) => s.nearEnemy === false,
+    applyEffects: (s) => { s.nearEnemy = true; },
+    getCost: (s, ctx) => (s.ammo === 0 && s.grenade === 0) ? 1 : 4
+  },
+  {
+    id: 'melee',
+    name: '근접공격',
+    preDesc: '근처적: O',
+    effDesc: '제압: O',
+    baseCost: 2,
+    checkPreconditions: (s) => s.nearEnemy === true,
+    applyEffects: (s) => { s.suppressedEnemy = true; },
+    getCost: (s, ctx) => (s.ammo === 0 && s.grenade === 0) ? 1 : 3
+  },
+  {
+    id: 'cover',
+    name: '엄폐',
+    preDesc: '제압(피격위협): O, 엄폐: X',
+    effDesc: '엄폐: O, 제압: X',
+    baseCost: 1,
+    checkPreconditions: (s) => s.suppressed === true && s.inCover === false,
+    applyEffects: (s) => { s.inCover = true; s.suppressed = false; },
+    getCost: (s, ctx) => 1
+  }
+];
+
+// 테이블 렌더링
+const tbody = document.getElementById('actionTableBody');
+GOAP_ACTIONS.forEach(a => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><b>${a.name}</b></td><td>${a.preDesc}</td><td>${a.effDesc}</td><td class="cost-tag">${a.baseCost}</td>`;
+  tbody.appendChild(tr);
+});
+
+// 게임 엔티티
+let player, ai, bullets, grenades, particles, keys, mouse, aiPaused = false;
+
+function addLog(msg) {
+  const box = document.getElementById('logBox');
+  const time = new Date().toLocaleTimeString('ko-KR', { hour12: false, minute: '2-digit', second: '2-digit' });
+  box.innerHTML = `<div>[${time}] ${msg}</div>` + box.innerHTML;
+  if (box.children.length > 25) box.removeChild(box.lastChild);
+}
+
+function initGame() {
+  player = { x: 110, y: 300, r: 15, hp: 100, maxHp: 100, speed: 210, ammo: 12, maxAmmo: 12, reloading: 0, grenades: 3, angle: 0 };
+  ai = {
+    x: 690, y: 300, r: 16, hp: 120, maxHp: 120, speed: 155,
+    state: {
+      loaded: true,      // 장전
+      ammo: 6,           // 탄약
+      grenade: 2,        // 수류탄
+      nearEnemy: false,  // 근처적
+      inCover: false,    // 엄폐
+      suppressed: false, // 제압(위협받음)
+      suppressedEnemy: false // 목표 달성 여부
+    },
+    plan: [],
+    planCost: 0,
+    currentAction: null,
+    actionTimer: 0,
+    targetCover: null,
+    targetCrate: null,
+    suppressTimer: 0,
+    planCooldown: 0
+  };
+  bullets = [];
+  grenades = [];
+  particles = [];
+  keys = {};
+  mouse = { x: 400, y: 300 };
+  document.getElementById('logBox').innerHTML = '';
+  addLog('전투 시작: GOAP AI가 최소 비용 계획을 탐색합니다.');
+}
+
+// 충돌 및 시야 판정 유틸
+function rectCircleCollide(rx, ry, rw, rh, cx, cy, cr) {
+  const testX = Math.max(rx, Math.min(cx, rx + rw));
+  const testY = Math.max(ry, Math.min(cy, ry + rh));
+  const distX = cx - testX;
+  const distY = cy - testY;
+  return (distX * distX + distY * distY) <= cr * cr;
+}
+
+function resolveCoverCollision(ent) {
+  for (const c of covers) {
+    const closestX = Math.max(c.x, Math.min(ent.x, c.x + c.w));
+    const closestY = Math.max(c.y, Math.min(ent.y, c.y + c.h));
+    const dx = ent.x - closestX;
+    const dy = ent.y - closestY;
+    const distSq = dx * dx + dy * dy;
+    if (distSq < ent.r * ent.r) {
+      const dist = Math.sqrt(distSq) || 0.001;
+      const overlap = ent.r - dist;
+      ent.x += (dx / dist) * overlap;
+      ent.y += (dy / dist) * overlap;
+    }
+  }
+  ent.x = Math.max(ent.r, Math.min(canvas.width - ent.r, ent.x));
+  ent.y = Math.max(ent.r, Math.min(canvas.height - ent.r, ent.y));
+}
+
+function lineIntersectsRect(x1, y1, x2, y2, rx, ry, rw, rh) {
+  function lineLine(x1, y1, x2, y2, x3, y3, x4, y4) {
+    const den = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1);
+    if (den === 0) return false;
+    const uA = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / den;
+    const uB = ((x2 - x1) * (y1 - y3) - (y2 - y1) * (x1 - x3)) / den;
+    return (uA >= 0 && uA <= 1 && uB >= 0 && uB <= 1);
+  }
+  return lineLine(x1, y1, x2, y2, rx, ry, rx + rw, ry) ||
+         lineLine(x1, y1, x2, y2, rx + rw, ry, rx + rw, ry + rh) ||
+         lineLine(x1, y1, x2, y2, rx + rw, ry + rh, rx, ry + rh) ||
+         lineLine(x1, y1, x2, y2, rx, ry + rh, rx, ry);
+}
+
+function hasLineOfSight(x1, y1, x2, y2) {
+  for (const c of covers) {
+    if (lineIntersectsRect(x1, y1, x2, y2, c.x, c.y, c.w, c.h)) return false;
+  }
+  return true;
+}
+
+function findBestCoverSpot() {
+  let best = null;
+  let minScore = Infinity;
+  for (const c of covers) {
+    // 플레이어 반대편 엄폐 지점 계산
+    const cx = c.x + c.w / 2;
+    const cy = c.y + c.h / 2;
+    const angleFromPlayer = Math.atan2(cy - player.y, cx - player.x);
+    const spotX = cx + Math.cos(angleFromPlayer) * (c.w / 2 + 24);
+    const spotY = cy + Math.sin(angleFromPlayer) * (c.h / 2 + 24);
+    const clampedX = Math.max(25, Math.min(canvas.width - 25, spotX));
+    const clampedY = Math.max(25, Math.min(canvas.height - 25, spotY));
+    const dist = Math.hypot(ai.x - clampedX, ai.y - clampedY);
+    if (dist < minScore) {
+      minScore = dist;
+      best = { x: clampedX, y: clampedY };
+    }
+  }
+  return best;
+}
+
+function findNearestAmmoCrate() {
+  let best = ammoCrates[0];
+  let minD = Infinity;
+  for (const crate of ammoCrates) {
+    const d = Math.hypot(ai.x - crate.x, ai.y - crate.y);
+    if (d < minD) { minD = d; best = crate; }
+  }
+  return best;
+}
+
+// A* 기반 GOAP 플래너 (최소 비용 행동 시퀀스 탐색)
+function planGOAP(initialState) {
+  const startState = { ...initialState, suppressedEnemy: false };
+  const goalCheck = (s) => s.suppressedEnemy === true;
+
+  const openList = [{
+    state: startState,
+    actions: [],
+    cost: 0
+  }];
+  const visited = new Set();
+
+  while (openList.length > 0) {
+    openList.sort((a, b) => a.cost - b.cost);
+    const current = openList.shift();
+
+    if (goalCheck(current.state)) {
+      return { actions: current.actions, totalCost: current.cost };
+    }
+
+    const key = JSON.stringify(current.state);
+    if (visited.has(key)) continue;
+    visited.add(key);
+
+    if (current.actions.length >= 4) continue;
+
+    for (const action of GOAP_ACTIONS) {
+      if (action.checkPreconditions(current.state)) {
+        const nextState = { ...current.state };
+        action.applyEffects(nextState);
+        const stepCost = action.getCost(current.state);
+        openList.push({
+          state: nextState,
+          actions: [...current.actions, action],
+          cost: current.cost + stepCost
+        });
+      }
+    }
+  }
+  return { actions: [], totalCost: 0 };
+}
+
+// 센서 업데이트 (실시간 월드 상태 동기화)
+function updateSensors(dt) {
+  const distToPlayer = Math.hypot(player.x - ai.x, player.y - ai.y);
+  ai.state.nearEnemy = distToPlayer < 85;
+  ai.state.inCover = !hasLineOfSight(ai.x, ai.y, player.x, player.y);
+
+  if (ai.suppressTimer > 0) {
+    ai.suppressTimer -= dt;
+    ai.state.suppressed = true;
+  } else {
+    ai.state.suppressed = false;
+  }
+}
+
+// AI 행동 실행기
+function updateAI(dt) {
+  if (aiPaused || ai.hp <= 0 || player.hp <= 0) return;
+
+  updateSensors(dt);
+
+  ai.planCooldown -= dt;
+  if (!ai.currentAction || ai.planCooldown <= 0) {
+    const result = planGOAP(ai.state);
+    const prevFirst = ai.plan[0]?.id;
+    ai.plan = result.actions;
+    ai.planCost = result.totalCost;
+    ai.planCooldown = 0.35;
+
+    if (ai.plan.length > 0 && ai.plan[0].id !== prevFirst) {
+      ai.currentAction = ai.plan[0];
+      ai.actionTimer = 0;
+      addLog(`계획 갱신: [${ai.plan.map(a => a.name).join(' → ')}] (비용: ${ai.planCost})`);
+    }
+  }
+
+  if (!ai.currentAction) return;
+  const act = ai.currentAction;
+  ai.actionTimer += dt;
+
+  // 행동별 실행 로직
+  if (act.id === 'cover') {
+    if (!ai.targetCover) ai.targetCover = findBestCoverSpot();
+    const dx = ai.targetCover.x - ai.x;
+    const dy = ai.targetCover.y - ai.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 8 && !ai.state.inCover) {
+      ai.x += (dx / dist) * ai.speed * dt;
+      ai.y += (dy / dist) * ai.speed * dt;
+    } else {
+      ai.targetCover = null;
+      ai.currentAction = null;
+    }
+  }
+  else if (act.id === 'resupply') {
+    if (!ai.targetCrate) ai.targetCrate = findNearestAmmoCrate();
+    const dx = ai.targetCrate.x - ai.x;
+    const dy = ai.targetCrate.y - ai.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 15) {
+      ai.x += (dx / dist) * ai.speed * dt;
+      ai.y += (dy / dist) * ai.speed * dt;
+    } else {
+      ai.state.ammo = 6;
+      ai.state.loaded = true;
+      ai.targetCrate = null;
+      ai.currentAction = null;
+      addLog('탄약 보급 완료 (탄약: 6, 장전: O)');
+    }
+  }
+  else if (act.id === 'reload') {
+    if (ai.actionTimer >= 0.9) {
+      ai.state.loaded = true;
+      ai.currentAction = null;
+      addLog('재장전 완료 (장전: O)');
+    }
+  }
+  else if (act.id === 'approach') {
+    const dx = player.x - ai.x;
+    const dy = player.y - ai.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 70) {
+      ai.x += (dx / dist) * (ai.speed * 1.15) * dt;
+      ai.y += (dy / dist) * (ai.speed * 1.15) * dt;
+    } else {
+      ai.currentAction = null;
+    }
+  }
+  else if (act.id === 'melee') {
+    if (ai.actionTimer >= 0.4) {
+      const dist = Math.hypot(player.x - ai.x, player.y - ai.y);
+      if (dist <= 95) {
+        player.hp = Math.max(0, player.hp - 18);
+        spawnParticles(player.x, player.y, '#fc8181', 12);
+        addLog('근접공격 적중! 플레이어 피해 -18');
+      }
+      ai.currentAction = null;
+    }
+  }
+  else if (act.id === 'grenade') {
+    if (ai.actionTimer >= 0.45 && ai.state.grenade > 0) {
+      ai.state.grenade--;
+      throwGrenade(ai.x, ai.y, player.x, player.y, 'ai');
+      ai.currentAction = null;
+      addLog(`수류탄 투척! (남은 수류탄: ${ai.state.grenade})`);
+    }
+  }
+  else if (act.id === 'shoot') {
+    // 시야가 가려져 있으면 사격 각도를 잡기 위해 살짝 이동
+    if (!hasLineOfSight(ai.x, ai.y, player.x, player.y)) {
+      const angle = Math.atan2(player.y - ai.y, player.x - ai.x) + Math.PI / 2;
+      ai.x += Math.cos(angle) * ai.speed * 0.85 * dt;
+      ai.y += Math.sin(angle) * ai.speed * 0.85 * dt;
+    } else if (ai.actionTimer >= 0.38 && ai.state.loaded && ai.state.ammo > 0) {
+      const angle = Math.atan2(player.y - ai.y, player.x - ai.x) + (Math.random() - 0.5) * 0.12;
+      bullets.push({
+        x: ai.x + Math.cos(angle) * 20,
+        y: ai.y + Math.sin(angle) * 20,
+        vx: Math.cos(angle) * 480,
+        vy: Math.sin(angle) * 480,
+        owner: 'ai'
+      });
+      ai.state.ammo--;
+      if (ai.state.ammo <= 0) ai.state.loaded = false;
+      ai.currentAction = null;
+    }
+  }
+
+  resolveCoverCollision(ai);
+}
+
+function throwGrenade(sx, sy, tx, ty, owner) {
+  grenades.push({
+    sx, sy, tx, ty,
+    x: sx, y: sy,
+    t: 0, duration: 0.75,
+    owner
+  });
+}
+
+function spawnParticles(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 40 + Math.random() * 120;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35, color });
+  }
+}
+
+// 플레이어 및 투사체 업데이트
+function updateWorld(dt) {
+  if (player.hp > 0 && ai.hp > 0) {
+    let mx = 0, my = 0;
+    if (keys['KeyW']) my -= 1;
+    if (keys['KeyS']) my += 1;
+    if (keys['KeyA']) mx -= 1;
+    if (keys['KeyD']) mx += 1;
+    if (mx !== 0 || my !== 0) {
+      const len = Math.hypot(mx, my);
+      player.x += (mx / len) * player.speed * dt;
+      player.y += (my / len) * player.speed * dt;
+      resolveCoverCollision(player);
+    }
+    player.angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+
+    if (player.reloading > 0) {
+      player.reloading -= dt;
+      if (player.reloading <= 0) player.ammo = player.maxAmmo;
+    }
+  }
+
+  // 총알 이동
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    // 엄폐물 충돌
+    let hitCover = false;
+    for (const c of covers) {
+      if (rectCircleCollide(c.x, c.y, c.w, c.h, b.x, b.y, 4)) {
+        hitCover = true;
+        break;
+      }
+    }
+    if (hitCover || b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+      spawnParticles(b.x, b.y, '#ecc94b', 4);
+      bullets.splice(i, 1);
+      continue;
+    }
+
+    // 캐릭터 피격 및 제압 판정
+    if (b.owner === 'player') {
+      const dist = Math.hypot(b.x - ai.x, b.y - ai.y);
+      if (dist < ai.r + 4) {
+        ai.hp = Math.max(0, ai.hp - 12);
+        ai.suppressTimer = 2.2;
+        spawnParticles(b.x, b.y, '#fc8181', 8);
+        bullets.splice(i, 1);
+      } else if (dist < 75) {
+        // 근접 탄환 통과 시 AI 제압 상태 유발
+        ai.suppressTimer = 1.8;
+      }
+    } else if (b.owner === 'ai') {
+      const dist = Math.hypot(b.x - player.x, b.y - player.y);
+      if (dist < player.r + 4) {
+        player.hp = Math.max(0, player.hp - 10);
+        spawnParticles(b.x, b.y, '#63b3ed', 8);
+        bullets.splice(i, 1);
+      }
+    }
+  }
+
+  // 수류탄 포물선 이동 및 폭발
+  for (let i = grenades.length - 1; i >= 0; i--) {
+    const g = grenades[i];
+    g.t += dt / g.duration;
+    if (g.t >= 1) {
+      spawnParticles(g.tx, g.ty, '#f6ad55', 24);
+      if (Math.hypot(player.x - g.tx, player.y - g.ty) < 95) {
+        player.hp = Math.max(0, player.hp - 30);
+      }
+      if (Math.hypot(ai.x - g.tx, ai.y - g.ty) < 95) {
+        ai.hp = Math.max(0, ai.hp - 35);
+        ai.suppressTimer = 2.5;
+      }
+      grenades.splice(i, 1);
+    } else {
+      g.x = g.sx + (g.tx - g.sx) * g.t;
+      g.y = g.sy + (g.ty - g.sy) * g.t;
+    }
+  }
+
+  // 파티클
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+
+// 렌더링
+function render() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 그리드 배경
+  ctx.strokeStyle = '#232b38';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // 탄약 보급소
+  for (const crate of ammoCrates) {
+    ctx.fillStyle = '#2f855a';
+    ctx.beginPath(); ctx.arc(crate.x, crate.y, crate.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#68d391'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('AMMO', crate.x, crate.y + 4);
+  }
+
+  // 엄폐물
+  for (const c of covers) {
+    ctx.fillStyle = '#2d3748';
+    ctx.fillRect(c.x, c.y, c.w, c.h);
+    ctx.strokeStyle = '#4a5568';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(c.x, c.y, c.w, c.h);
+  }
+
+  // AI 시야선 / 타겟 지점 표시
+  if (ai.targetCover) {
+    ctx.strokeStyle = 'rgba(72, 187, 120, 0.5)';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(ai.x, ai.y); ctx.lineTo(ai.targetCover.x, ai.targetCover.y); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 플레이어
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(player.angle);
+  ctx.fillStyle = '#3182ce';
+  ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#90cdf4';
+  ctx.fillRect(8, -3, 14, 6);
+  ctx.restore();
+
+  // 플레이어 HP & 탄약 텍스트
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(`PLAYER (${player.hp}) | 탄약:${player.reloading > 0 ? '장전중' : player.ammo} | 수류탄:${player.grenades}`, player.x, player.y - 24);
+
+  // GOAP AI 적
+  const aiAngle = Math.atan2(player.y - ai.y, player.x - ai.x);
+  ctx.save();
+  ctx.translate(ai.x, ai.y);
+  ctx.rotate(aiAngle);
+  ctx.fillStyle = ai.state.suppressed ? '#dd6b20' : '#e53e3e';
+  ctx.beginPath(); ctx.arc(0, 0, ai.r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#feb2b2';
+  ctx.fillRect(8, -3, 14, 6);
+  ctx.restore();
+
+  // AI 상단 현재 행동 및 HP
+  const actionLabel = ai.currentAction ? ai.currentAction.name : '대기';
+  ctx.fillStyle = '#f6ad55'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(`[GOAP: ${actionLabel}] HP:${ai.hp}`, ai.x, ai.y - 24);
+
+  // 총알
+  ctx.fillStyle = '#ecc94b';
+  for (const b of bullets) {
+    ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 수류탄 (포물선 높이 스케일 연출)
+  for (const g of grenades) {
+    const arcScale = 1 + Math.sin(g.t * Math.PI) * 1.4;
+    ctx.fillStyle = '#ed8936';
+    ctx.beginPath(); ctx.arc(g.x, g.y, 5 * arcScale, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 파티클
+  for (const p of particles) {
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+  }
+
+  // 승패 오버레이
+  if (player.hp <= 0 || ai.hp <= 0) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 32px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(player.hp <= 0 ? 'GOAP AI 승리!' : '플레이어 승리!', canvas.width / 2, canvas.height / 2);
+  }
+}
+
+// 우측 사이드바 실시간 갱신
+function updateUI() {
+  const s = ai.state;
+  const stateItems = [
+    { label: '장전', val: s.loaded ? 'O' : 'X', type: s.loaded ? 'true' : 'false' },
+    { label: '탄약', val: s.ammo, type: 'num' },
+    { label: '수류탄', val: s.grenade, type: 'num' },
+    { label: '근처적', val: s.nearEnemy ? 'O' : 'X', type: s.nearEnemy ? 'true' : 'false' },
+    { label: '엄폐', val: s.inCover ? 'O' : 'X', type: s.inCover ? 'true' : 'false' },
+    { label: '제압', val: s.suppressed ? 'O' : 'X', type: s.suppressed ? 'true' : 'false' }
+  ];
+
+  document.getElementById('worldStateUI').innerHTML = stateItems.map(item =>
+    `<div class="state-item"><span>${item.label}</span><span class="badge ${item.type}">${item.val}</span></div>`
+  ).join('');
+
+  document.getElementById('totalCost').textContent = ai.planCost;
+  const planUI = document.getElementById('planUI');
+  if (ai.plan.length === 0) {
+    planUI.innerHTML = '<span style="color:#718096; font-size:12px;">계획 탐색 중...</span>';
+  } else {
+    planUI.innerHTML = ai.plan.map((a, idx) =>
+      `<span class="plan-step ${idx === 0 ? 'active' : ''}">${a.name}</span>`
+    ).join('<span class="plan-arrow">→</span>');
+  }
+}
+
+// 이벤트 리스너
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'KeyR' && player.ammo < player.maxAmmo && player.reloading <= 0) {
+    player.reloading = 1.0;
+  }
+  if (e.code === 'KeyG' && player.grenades > 0 && player.hp > 0) {
+    player.grenades--;
+    throwGrenade(player.x, player.y, mouse.x, mouse.y, 'player');
+  }
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+canvas.addEventListener('mousemove', e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', e => {
+  if (e.button === 0 && player.ammo > 0 && player.reloading <= 0 && player.hp > 0) {
+    player.ammo--;
+    bullets.push({
+      x: player.x + Math.cos(player.angle) * 20,
+      y: player.y + Math.sin(player.angle) * 20,
+      vx: Math.cos(player.angle) * 560,
+      vy: Math.sin(player.angle) * 560,
+      owner: 'player'
+    });
+  }
+});
+document.getElementById('btnReset').addEventListener('click', initGame);
+document.getElementById('btnToggleAI').addEventListener('click', (e) => {
+  aiPaused = !aiPaused;
+  e.target.textContent = aiPaused ? 'AI 재개' : 'AI 일시정지';
+});
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  updateAI(dt);
+  updateWorld(dt);
+  render();
+  updateUI();
+  requestAnimationFrame(loop);
+}
+
+initGame();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

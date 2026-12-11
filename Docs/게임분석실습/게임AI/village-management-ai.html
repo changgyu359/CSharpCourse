@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>마을 경영 AI 행동 로직 시뮬레이터</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+  body { background: #14171f; color: #e2e8f0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  header {
+    background: #1e2330; padding: 10px 18px; display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid #2d3548; flex-shrink: 0;
+  }
+  .title-area { display: flex; align-items: center; gap: 14px; }
+  h1 { font-size: 16px; color: #fbbf24; letter-spacing: -0.3px; }
+  .clock-box {
+    background: #0f1218; border: 1px solid #334155; padding: 5px 12px; border-radius: 6px;
+    font-size: 14px; font-weight: bold; color: #38bdf8; display: flex; align-items: center; gap: 8px;
+  }
+  .controls { display: flex; align-items: center; gap: 6px; }
+  button {
+    background: #2b3448; color: #f8fafc; border: 1px solid #475569; padding: 5px 10px;
+    border-radius: 5px; cursor: pointer; font-size: 12px; transition: 0.15s;
+  }
+  button:hover { background: #3b4763; }
+  button.active { background: #2563eb; border-color: #60a5fa; color: #fff; font-weight: bold; }
+  .main-container { display: flex; flex: 1; overflow: hidden; }
+  #canvas-wrap { flex: 1; position: relative; background: #1a241b; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  canvas { background: #233124; box-shadow: 0 0 25px rgba(0,0,0,0.6); border-radius: 6px; cursor: pointer; }
+  .legend-overlay {
+    position: absolute; bottom: 12px; left: 12px; background: rgba(15, 18, 24, 0.88);
+    border: 1px solid #334155; padding: 8px 12px; border-radius: 6px; font-size: 11px; line-height: 1.5;
+    pointer-events: none;
+  }
+  .sidebar {
+    width: 390px; background: #191d28; border-left: 1px solid #2d3548; display: flex; flex-direction: column;
+    overflow-y: auto; padding: 12px; gap: 12px; flex-shrink: 0;
+  }
+  .panel {
+    background: #212736; border: 1px solid #323b52; border-radius: 7px; padding: 10px;
+  }
+  .panel h2 {
+    font-size: 13px; color: #93c5fd; margin-bottom: 8px; border-bottom: 1px solid #323b52; padding-bottom: 5px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .npc-card {
+    background: #171b24; border: 1px solid #2d364a; border-radius: 5px; padding: 7px 9px; margin-bottom: 6px;
+    font-size: 11.5px; cursor: pointer; transition: 0.15s;
+  }
+  .npc-card:hover, .npc-card.selected { border-color: #fbbf24; background: #1f2533; }
+  .npc-header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 4px; }
+  .badge { padding: 1px 6px; border-radius: 3px; font-size: 10px; background: #334155; color: #e2e8f0; }
+  .bar-wrap { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 10.5px; color: #cbd5e1; }
+  .bar-bg { flex: 1; height: 6px; background: #0f1218; border-radius: 3px; overflow: hidden; }
+  .bar-fill { height: 100%; transition: width 0.2s; }
+  .quest-item {
+    background: #171b24; border-left: 3px solid #f59e0b; padding: 6px 8px; margin-bottom: 5px;
+    border-radius: 4px; font-size: 11px;
+  }
+  .quest-item.in-progress { border-left-color: #38bdf8; }
+  .quest-item.done { border-left-color: #22c55e; opacity: 0.65; }
+  .score-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; }
+  .score-table th, .score-table td { border: 1px solid #334155; padding: 4px 5px; text-align: center; }
+  .score-table th { background: #171b24; color: #94a3b8; }
+  .highlight-row { background: rgba(251, 191, 36, 0.15); font-weight: bold; color: #fde047; }
+  .log-box {
+    height: 150px; overflow-y: auto; background: #0f1218; border: 1px solid #2d3548; border-radius: 5px;
+    padding: 7px; font-size: 11px; line-height: 1.45; font-family: monospace;
+  }
+  .log-entry { margin-bottom: 3px; border-bottom: 1px dashed #1e2433; padding-bottom: 2px; }
+  .log-time { color: #64748b; }
+  .log-quest { color: #fbbf24; }
+  .log-hero { color: #38bdf8; }
+  .log-food { color: #4ade80; }
+  .tag-info { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-area">
+    <h1>⚔️ 마을 경영 AI 행동 로직 & 자율 퀘스트 검증 시뮬레이터</h1>
+    <div class="clock-box">
+      <span id="day-display">1일차</span>
+      <span id="time-display">06:00</span>
+      <span id="phase-display" style="font-size:11px; color:#fbbf24;">(아침)</span>
+    </div>
+  </div>
+  <div class="controls">
+    <button id="btn-pause" onclick="setSpeed(0)">⏸ 일시정지</button>
+    <button id="btn-1x" class="active" onclick="setSpeed(1)">▶ 1배속</button>
+    <button id="btn-3x" onclick="setSpeed(3)">⏩ 3배속</button>
+    <button id="btn-8x" onclick="setSpeed(8)">⏭ 8배속</button>
+    <button onclick="forceShortage()" style="background:#7c2d12; border-color:#ea580c;">🔥 대장장이 재료 소진 테스트</button>
+    <button onclick="toggleAvoidDebug()" id="btn-debug">👁 예측 회피 벡터 표시</button>
+  </div>
+</header>
+
+<div class="main-container">
+  <div id="canvas-wrap">
+    <canvas id="world" width="880" height="640"></canvas>
+    <div class="legend-overlay">
+      <div><strong>[시뮬레이션 핵심 로직 안내]</strong></div>
+      <div>• <strong>스케줄 & 수면:</strong> 기본 22:00~06:00 수면 (개인 특성 오프셋 ±1~2시간 적용)</div>
+      <div>• <strong>식량 선택 공식:</strong> <code>점수 = 배고픔 욕구 × 광고 가중치 × 거리 점수</code></div>
+      <div>• <strong>예측 회피 (Predictive Avoidance):</strong> 전방 충돌 예상 시간(TTC) 및 조향 벡터 계산</div>
+      <div>• <strong>플레이어(용사) AI:</strong> 게시판 퀘스트 수락 → 채집지 이동 → 납품 자동 검증</div>
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div class="panel">
+      <h2>
+        <span>📋 마을 퀘스트 게시판 & 용사 검증 AI</span>
+        <span id="hero-status" style="font-size:11px; color:#38bdf8;">대기 중</span>
+      </h2>
+      <div id="quest-list"></div>
+    </div>
+
+    <div class="panel">
+      <h2>
+        <span>👥 주민 상태 & 직무 스케줄 (클릭하여 상세 보기)</span>
+      </h2>
+      <div id="npc-list"></div>
+    </div>
+
+    <div class="panel" id="detail-panel">
+      <h2><span>🧠 선택 캐릭터 AI 의사결정 분석</span></h2>
+      <div id="detail-content" style="font-size:11.5px; color:#cbd5e1;">
+        캐릭터를 클릭하면 직무 스케줄, 수면 시간, 욕구 수치, 식량 선택 점수 계산식을 실시간으로 확인할 수 있습니다.
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2><span>📜 실시간 행동 및 퀘스트 검증 로그</span></h2>
+      <div class="log-box" id="log-box"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('world');
+const ctx = canvas.getContext('2d');
+
+let timeSpeed = 1;
+let showAvoidDebug = true;
+let day = 1;
+let gameMinutes = 6 * 60; // 06:00 시작
+let selectedAgentId = 'blacksmith';
+
+// 마을 주요 건물 및 자원 노드
+const LOCATIONS = {
+  townSquare: { name: '마을 광장 (게시판)', x: 440, y: 310, w: 96, h: 74, color: '#475569', icon: '📌' },
+  forge:      { name: '대장간', x: 200, y: 170, w: 92, h: 68, color: '#9a3412', icon: '⚒️' },
+  market:     { name: '상점가', x: 660, y: 170, w: 92, h: 68, color: '#b45309', icon: '💰' },
+  farm:       { name: '농장 & 목장', x: 180, y: 460, w: 100, h: 72, color: '#3f6212', icon: '🌾' },
+  herbGarden: { name: '약초원', x: 670, y: 460, w: 96, h: 70, color: '#065f46', icon: '🌿' },
+  gate:       { name: '마을 정문', x: 440, y: 75, w: 94, h: 52, color: '#334155', icon: '🛡️' },
+  tavern:     { name: '선술집 (고급 식사)', x: 325, y: 210, w: 76, h: 54, color: '#7e22ce', icon: '🍖' },
+  bakery:     { name: '빵집 (간편 식사)', x: 555, y: 210, w: 76, h: 54, color: '#c2410c', icon: '🥖' },
+  stall:      { name: '노점상 (할인 광고)', x: 440, y: 445, w: 80, h: 52, color: '#0369a1', icon: '🍎' },
+  houses:     { name: '주거지 (수면)', x: 110, y: 310, w: 84, h: 80, color: '#374151', icon: '🏠' },
+  // 외곽 자원 채집지 (플레이어 검증용)
+  ironMine:   { name: '철광산', x: 65, y: 85, w: 76, h: 52, color: '#1e293b', icon: '⛏️' },
+  forest:     { name: '벌목장', x: 805, y: 85, w: 76, h: 52, color: '#14532d', icon: '🌲' },
+  wildHerb:   { name: '야생 약초지', x: 810, y: 565, w: 76, h: 52, color: '#064e3b', icon: '🍀' }
+};
+
+// 식량 판매처 (광고 가중치 포함)
+const FOOD_VENDORS = [
+  { id: 'tavern', name: '선술집 고기스튜', loc: LOCATIONS.tavern, adWeight: 1.45, nutrition: 65, desc: '강력 홍보 중 (광고 1.45)' },
+  { id: 'bakery', name: '빵집 갓구운빵',   loc: LOCATIONS.bakery, adWeight: 1.15, nutrition: 45, desc: '일반 홍보 (광고 1.15)' },
+  { id: 'stall',  name: '노점상 특가과일', loc: LOCATIONS.stall,  adWeight: 1.65, nutrition: 35, desc: '대대적 특가 광고 (광고 1.65)' }
+];
+
+// 마을 창고 및 생산 재고
+const townStorage = {
+  iron: 2,
+  wood: 2,
+  weapons: 1,
+  herbs: 3,
+  potions: 1,
+  crops: 6,
+  gold: 120
+};
+
+// 퀘스트 시스템
+let quests = [];
+let questIdCounter = 1;
+
+function addLog(msg, cls = '') {
+  const box = document.getElementById('log-box');
+  const h = String(Math.floor(gameMinutes / 60)).padStart(2, '0');
+  const m = String(Math.floor(gameMinutes % 60)).padStart(2, '0');
+  const div = document.createElement('div');
+  div.className = 'log-entry ' + cls;
+  div.innerHTML = `<span class="log-time">[${day}일 ${h}:${m}]</span> ${msg}`;
+  box.prepend(div);
+  if (box.children.length > 60) box.removeChild(box.lastChild);
+}
+
+function postQuest(issuer, title, itemType, targetCount, gatherLoc, rewardGold) {
+  const exists = quests.some(q => q.itemType === itemType && q.status !== 'DONE');
+  if (exists) return;
+  const q = {
+    id: questIdCounter++,
+    issuer: issuer.name,
+    issuerLoc: issuer.workLoc,
+    title,
+    itemType,
+    targetCount,
+    currentCount: 0,
+    gatherLoc,
+    rewardGold,
+    status: 'OPEN' // OPEN -> ACCEPTED -> DELIVERING -> DONE
+  };
+  quests.unshift(q);
+  addLog(`📌 <b>[퀘스트 게재]</b> ${issuer.name}: "${title}" (보상 ${rewardGold}G)`, 'log-quest');
+}
+
+// NPC 클래스 정의
+class Agent {
+  constructor(cfg) {
+    this.id = cfg.id;
+    this.name = cfg.name;
+    this.role = cfg.role;
+    this.trait = cfg.trait;
+    this.color = cfg.color;
+    this.radius = 13;
+    this.x = cfg.x;
+    this.y = cfg.y;
+    this.vx = 0;
+    this.vy = 0;
+    this.baseSpeed = cfg.speed || 68;
+
+    // 기본 수면 시간 22:00 ~ 06:00 + 개인 특성별 차이
+    this.sleepStart = (22 + cfg.sleepStartOffset + 24) % 24;
+    this.sleepEnd = (6 + cfg.sleepEndOffset + 24) % 24;
+
+    // 직무 스케줄표
+    this.schedule = cfg.schedule;
+    this.workLoc = cfg.workLoc;
+
+    // 욕구 수치 (0 ~ 100)
+    this.hunger = cfg.hunger || 25;
+    this.fatigue = cfg.fatigue || 15;
+    this.social = cfg.social || 30;
+    this.hungerRate = cfg.hungerRate || 2.2; // 시간당 배고픔 증가량
+    this.needFocus = cfg.needFocus; // 캐릭터 생활에 맞는 핵심 욕구 설명
+
+    this.state = 'IDLE';
+    this.currentAction = '대기';
+    this.targetPos = { x: this.x, y: this.y };
+    this.selectedFoodVendor = null;
+    this.lastFoodScores = [];
+    this.workTimer = 0;
+    this.avoidVector = { x: 0, y: 0 };
+  }
+
+  isSleepTime(hour) {
+    if (this.sleepStart > this.sleepEnd) {
+      return hour >= this.sleepStart || hour < this.sleepEnd;
+    } else {
+      return hour >= this.sleepStart && hour < this.sleepEnd;
+    }
+  }
+
+  getScheduledTask(hour) {
+    for (const slot of this.schedule) {
+      if (hour >= slot.start && hour < slot.end) {
+        return slot;
+      }
+    }
+    return { label: '자유 휴식', loc: LOCATIONS.townSquare, type: 'FREE' };
+  }
+
+  // 식량 점수 계산: 욕구 * 광고 * 거리 점수
+  evaluateFoodOptions() {
+    const desire = Math.max(10, this.hunger); // 배고픔 욕구 수치
+    const results = FOOD_VENDORS.map(v => {
+      const dist = Math.hypot(v.loc.x - this.x, v.loc.y - this.y);
+      // 거리 점수: 가까울수록 1.0에 근접, 멀수록 감소 (최소 0.2 보장)
+      const distScore = Number((1000 / (1000 + dist * 2.2)).toFixed(3));
+      const totalScore = Number((desire * v.adWeight * distScore).toFixed(1));
+      return {
+        vendor: v,
+        desire: Math.round(desire),
+        adWeight: v.adWeight,
+        dist: Math.round(dist),
+        distScore,
+        totalScore
+      };
+    });
+    results.sort((a, b) => b.totalScore - a.totalScore);
+    this.lastFoodScores = results;
+    return results[0];
+  }
+
+  decideBehavior(hour) {
+    // 1. 수면 시간 체크 (특성 반영된 22시~6시 기준)
+    if (this.isSleepTime(hour) && this.hunger < 88) {
+      this.state = 'SLEEP';
+      this.currentAction = `수면 중 (${this.sleepStart}:00~${this.sleepEnd}:00)`;
+      this.targetPos = { x: LOCATIONS.houses.x, y: LOCATIONS.houses.y };
+      this.selectedFoodVendor = null;
+      return;
+    }
+
+    // 2. 배고픔 욕구 임계치 도달 시 식사 결정
+    if (this.hunger >= 68 && this.state !== 'EAT') {
+      const best = this.evaluateFoodOptions();
+      this.selectedFoodVendor = best.vendor;
+      this.state = 'EAT';
+      this.currentAction = `식사 이동 → ${best.vendor.name} (점수 ${best.totalScore})`;
+      this.targetPos = { x: best.vendor.loc.x, y: best.vendor.loc.y };
+      return;
+    }
+
+    if (this.state === 'EAT') {
+      if (this.hunger <= 15) {
+        this.state = 'WORK';
+        this.selectedFoodVendor = null;
+      } else if (this.selectedFoodVendor) {
+        this.targetPos = { x: this.selectedFoodVendor.loc.x, y: this.selectedFoodVendor.loc.y };
+        return;
+      }
+    }
+
+    // 3. 직무 스케줄에 따른 행동
+    const task = this.getScheduledTask(hour);
+    this.state = task.type;
+    this.currentAction = task.label;
+
+    if (task.type === 'PATROL') {
+      // 경비병 순찰 웨이포인트 순환
+      const patrolPoints = [LOCATIONS.gate, LOCATIONS.market, LOCATIONS.townSquare, LOCATIONS.farm];
+      const idx = Math.floor((gameMinutes / 35)) % patrolPoints.length;
+      this.targetPos = { x: patrolPoints[idx].x, y: patrolPoints[idx].y };
+    } else if (task.type === 'PLAY') {
+      // 일반인(아이) 활발한 놀이 이동
+      const playPoints = [
+        { x: 410, y: 310 }, { x: 470, y: 340 }, { x: 360, y: 350 }, { x: 500, y: 290 }
+      ];
+      const idx = Math.floor((gameMinutes / 18)) % playPoints.length;
+      this.targetPos = playPoints[idx];
+    } else {
+      this.targetPos = { x: task.loc.x, y: task.loc.y };
+    }
+  }
+
+  performWork(dtHours) {
+    const distToTarget = Math.hypot(this.targetPos.x - this.x, this.targetPos.y - this.y);
+    if (distToTarget > 32) return;
+
+    if (this.state === 'SLEEP') {
+      this.fatigue = Math.max(0, this.fatigue - 16 * dtHours);
+      return;
+    }
+
+    if (this.state === 'EAT' && this.selectedFoodVendor) {
+      this.hunger = Math.max(0, this.hunger - 95 * dtHours);
+      if (this.hunger <= 15) {
+        addLog(`🍽️ <b>${this.name}</b>: ${this.selectedFoodVendor.name} 식사 완료 (욕구×광고×거리 최고점)`, 'log-food');
+        this.state = 'IDLE';
+        this.selectedFoodVendor = null;
+      }
+      return;
+    }
+
+    // 직무별 생산 및 퀘스트 발주 로직
+    this.workTimer += dtHours;
+    if (this.workTimer < 0.45) return;
+    this.workTimer = 0;
+
+    if (this.id === 'blacksmith' && this.state === 'WORK') {
+      // 철괴 1 + 나무 1 조합하여 무기 제작
+      if (townStorage.iron >= 1 && townStorage.wood >= 1) {
+        townStorage.iron -= 1;
+        townStorage.wood -= 1;
+        townStorage.weapons += 1;
+        addLog(`⚒️ <b>대장장이</b>: 철괴+나무 조합 → 무기 제작 완료! (재고: 철 ${townStorage.iron}, 나무 ${townStorage.wood}, 무기 ${townStorage.weapons})`);
+      } else {
+        if (townStorage.iron < 1) {
+          postQuest(this, '대장간 철광석/철괴 조달', 'iron', 3, LOCATIONS.ironMine, 45);
+        }
+        if (townStorage.wood < 1) {
+          postQuest(this, '대장간 장작/목재 조달', 'wood', 3, LOCATIONS.forest, 35);
+        }
+      }
+    } else if (this.id === 'herbalist' && this.state === 'WORK') {
+      if (townStorage.herbs >= 1) {
+        townStorage.herbs -= 1;
+        townStorage.potions += 1;
+      } else {
+        postQuest(this, '희귀 약초 채집 의뢰', 'herbs', 3, LOCATIONS.wildHerb, 40);
+      }
+    } else if (this.id === 'farmer' && this.state === 'WORK') {
+      townStorage.crops += 1;
+    } else if (this.id === 'merchant' && this.state === 'WORK') {
+      if (townStorage.weapons > 0) {
+        townStorage.weapons -= 1;
+        townStorage.gold += 30;
+      } else if (townStorage.potions > 0) {
+        townStorage.potions -= 1;
+        townStorage.gold += 20;
+      }
+    } else if (this.id === 'child' && this.state === 'PLAY') {
+      this.social = Math.max(0, this.social - 12);
+    }
+  }
+
+  // 예측 회피 (Predictive Collision Avoidance) 이동 로직
+  moveWithPredictiveAvoidance(dtSec, allAgents) {
+    const dx = this.targetPos.x - this.x;
+    const dy = this.targetPos.y - this.y;
+    const dist = Math.hypot(dx, dy);
+
+    let desiredVx = 0;
+    let desiredVy = 0;
+    if (dist > 6) {
+      desiredVx = (dx / dist) * this.baseSpeed;
+      desiredVy = (dy / dist) * this.baseSpeed;
+    }
+
+    // 미래 위치 예측 (Lookahead Time = 0.85초)를 통한 충돌 예측 회피
+    const lookahead = 0.85;
+    let avoidX = 0;
+    let avoidY = 0;
+
+    for (const other of allAgents) {
+      if (other.id === this.id) continue;
+
+      const relX = other.x - this.x;
+      const relY = other.y - this.y;
+      const relVx = other.vx - desiredVx;
+      const relVy = other.vy - desiredVy;
+      const relSpeedSq = relVx * relVx + relVy * relVy;
+
+      // 최근접 시간(TTC: Time to Closest Approach) 계산
+      let ttc = 0;
+      if (relSpeedSq > 0.001) {
+        ttc = - (relX * relVx + relY * relVy) / relSpeedSq;
+      }
+      ttc = Math.max(0, Math.min(lookahead, ttc));
+
+      const futureSelfX = this.x + desiredVx * ttc;
+      const futureSelfY = this.y + desiredVy * ttc;
+      const futureOtherX = other.x + other.vx * ttc;
+      const futureOtherY = other.y + other.vy * ttc;
+
+      const fdx = futureSelfX - futureOtherX;
+      const fdy = futureSelfY - futureOtherY;
+      const futureDist = Math.hypot(fdx, fdy);
+      const safeDist = this.radius + other.radius + 16;
+
+      if (futureDist < safeDist) {
+        // 충돌 예상 시 진행 방향의 수직(우측 통행 선호) + 반발 조향력 적용
+        const urgency = (safeDist - futureDist) / safeDist;
+        const nx = futureDist > 0.01 ? fdx / futureDist : -dy / (dist || 1);
+        const ny = futureDist > 0.01 ? fdy / futureDist : dx / (dist || 1);
+        // 측면 회피 성분 추가 (교착 상태 방지)
+        const sideX = -ny * 0.65;
+        const sideY = nx * 0.65;
+
+        avoidX += (nx + sideX) * this.baseSpeed * 1.45 * urgency;
+        avoidY += (ny + sideY) * this.baseSpeed * 1.45 * urgency;
+      }
+    }
+
+    this.avoidVector = { x: avoidX, y: avoidY };
+
+    // 최종 속도 보간 (부드러운 조향)
+    const targetVx = desiredVx + avoidX;
+    const targetVy = desiredVy + avoidY;
+    const maxSpd = this.baseSpeed * 1.25;
+    const spd = Math.hypot(targetVx, targetVy);
+    const clampedVx = spd > maxSpd ? (targetVx / spd) * maxSpd : targetVx;
+    const clampedVy = spd > maxSpd ? (targetVy / spd) * maxSpd : targetVy;
+
+    this.vx += (clampedVx - this.vx) * Math.min(1, dtSec * 8);
+    this.vy += (clampedVy - this.vy) * Math.min(1, dtSec * 8);
+
+    this.x = Math.max(25, Math.min(canvas.width - 25, this.x + this.vx * dtSec));
+    this.y = Math.max(25, Math.min(canvas.height - 25, this.y + this.vy * dtSec));
+  }
+
+  update(dtSec, dtHours, hour, allAgents) {
+    // 욕구 자연 증가
+    if (this.state !== 'EAT') {
+      this.hunger = Math.min(100, this.hunger + this.hungerRate * dtHours);
+    }
+    if (this.state !== 'SLEEP') {
+      this.fatigue = Math.min(100, this.fatigue + 3.8 * dtHours);
+    }
+    this.social = Math.min(100, this.social + 2.5 * dtHours);
+
+    this.decideBehavior(hour);
+    this.moveWithPredictiveAvoidance(dtSec, allAgents);
+    this.performWork(dtHours);
+  }
+}
+
+// 플레이어(용사) 자율 퀘스트 검증 AI
+class PlayerVerifierAI extends Agent {
+  constructor() {
+    super({
+      id: 'player_hero',
+      name: '플레이어(검증용사)',
+      role: '모험가/검증AI',
+      trait: '퀘스트 자동 수행',
+      color: '#38bdf8',
+      x: 440,
+      y: 340,
+      speed: 95,
+      sleepStartOffset: 1, // 23:00 취침
+      sleepEndOffset: 0,   // 06:00 기상
+      hungerRate: 1.5,
+      needFocus: '성취욕구 & 퀘스트 해결',
+      workLoc: LOCATIONS.townSquare,
+      schedule: [
+        { start: 6, end: 23, label: '게시판 퀘스트 탐색 및 수행', loc: LOCATIONS.townSquare, type: 'QUEST_VERIFY' }
+      ]
+    });
+    this.activeQuest = null;
+    this.actionTimer = 0;
+  }
+
+  decideBehavior(hour) {
+    // 진행 중인 퀘스트가 있으면 수면보다 완수를 우선하여 검증
+    if (!this.activeQuest) {
+      const openQuest = quests.find(q => q.status === 'OPEN');
+      if (openQuest) {
+        this.state = 'ACCEPT_QUEST';
+        this.currentAction = `게시판 이동 (퀘스트 수락: ${openQuest.title})`;
+        this.targetPos = { x: LOCATIONS.townSquare.x, y: LOCATIONS.townSquare.y };
+        if (Math.hypot(this.x - LOCATIONS.townSquare.x, this.y - LOCATIONS.townSquare.y) < 30) {
+          openQuest.status = 'ACCEPTED';
+          this.activeQuest = openQuest;
+          addLog(`⚔️ <b>[용사 검증AI]</b> 퀘스트 수락: "${openQuest.title}" → ${openQuest.gatherLoc.name} 출발`, 'log-hero');
+        }
+        return;
+      }
+
+      // 퀘스트가 없을 때만 수면/식사 수행
+      if (this.isSleepTime(hour)) {
+        this.state = 'SLEEP';
+        this.currentAction = '수면 중 (퀘스트 대기)';
+        this.targetPos = { x: LOCATIONS.houses.x, y: LOCATIONS.houses.y };
+        return;
+      }
+      if (this.hunger >= 70) {
+        const best = this.evaluateFoodOptions();
+        this.selectedFoodVendor = best.vendor;
+        this.state = 'EAT';
+        this.currentAction = `식사 중 → ${best.vendor.name}`;
+        this.targetPos = { x: best.vendor.loc.x, y: best.vendor.loc.y };
+        return;
+      }
+
+      this.state = 'IDLE';
+      this.currentAction = '마을 광장에서 신규 퀘스트 대기';
+      this.targetPos = { x: LOCATIONS.townSquare.x + 25, y: LOCATIONS.townSquare.y + 15 };
+      return;
+    }
+
+    // 퀘스트 수행 단계 1: 자원 채집지 이동 및 채집
+    const q = this.activeQuest;
+    if (q.currentCount < q.targetCount) {
+      this.state = 'GATHERING';
+      this.currentAction = `채집 중: ${q.gatherLoc.name} (${q.currentCount}/${q.targetCount})`;
+      this.targetPos = { x: q.gatherLoc.x, y: q.gatherLoc.y };
+    } else {
+      // 단계 2: 의뢰인에게 납품 이동
+      this.state = 'DELIVERING';
+      this.currentAction = `납품 이동: ${q.issuer} (${q.issuerLoc.name})`;
+      this.targetPos = { x: q.issuerLoc.x, y: q.issuerLoc.y };
+    }
+  }
+
+  performWork(dtHours) {
+    if (this.state === 'EAT' && this.selectedFoodVendor) {
+      if (Math.hypot(this.targetPos.x - this.x, this.targetPos.y - this.y) < 30) {
+        this.hunger = Math.max(0, this.hunger - 95 * dtHours);
+        if (this.hunger <= 15) this.selectedFoodVendor = null;
+      }
+      return;
+    }
+
+    if (!this.activeQuest) return;
+    const q = this.activeQuest;
+    const dist = Math.hypot(this.targetPos.x - this.x, this.targetPos.y - this.y);
+    if (dist > 32) return;
+
+    this.actionTimer += dtHours;
+    if (this.actionTimer < 0.25) return;
+    this.actionTimer = 0;
+
+    if (this.state === 'GATHERING') {
+      q.currentCount += 1;
+      if (q.currentCount >= q.targetCount) {
+        addLog(`🎒 <b>[용사 검증AI]</b> 재료 확보 완료 (${q.currentCount}/${q.targetCount}) → ${q.issuer}에게 복귀`, 'log-hero');
+      }
+    } else if (this.state === 'DELIVERING') {
+      townStorage[q.itemType] += q.currentCount;
+      q.status = 'DONE';
+      addLog(`✅ <b>[퀘스트 완료 검증]</b> "${q.title}" 납품 성공! (${q.itemType} +${q.currentCount}, 보상 ${q.rewardGold}G 획득)`, 'log-hero');
+      this.activeQuest = null;
+    }
+  }
+}
+
+// 6종의 마을 주민 + 1명의 플레이어 검증 AI 생성
+const agents = [
+  new Agent({
+    id: 'blacksmith', name: '불칸 (대장장이)', role: '대장장이', trait: '근면·열혈형',
+    color: '#f97316', x: 210, y: 185, speed: 66,
+    sleepStartOffset: 1, sleepEndOffset: 0, // 23:00 ~ 06:00 수면
+    hungerRate: 2.8, needFocus: '높은 칼로리 소모 & 제작 성취',
+    workLoc: LOCATIONS.forge,
+    schedule: [
+      { start: 6, end: 12, label: '오전 무기 단조 작업', loc: LOCATIONS.forge, type: 'WORK' },
+      { start: 12, end: 13, label: '점심 휴식', loc: LOCATIONS.tavern, type: 'REST' },
+      { start: 13, end: 20, label: '오후 무기 단조 및 재료 점검', loc: LOCATIONS.forge, type: 'WORK' },
+      { start: 20, end: 23, label: '선술집 휴식', loc: LOCATIONS.tavern, type: 'REST' }
+    ]
+  }),
+  new Agent({
+    id: 'merchant', name: '마르코 (상인)', role: '상인', trait: '야행·계산형',
+    color: '#eab308', x: 650, y: 185, speed: 70,
+    sleepStartOffset: 2, sleepEndOffset: 1, // 00:00 ~ 07:00 수면
+    hungerRate: 2.1, needFocus: '수익 창출 & 사회적 교류',
+    workLoc: LOCATIONS.market,
+    schedule: [
+      { start: 7, end: 9, label: '상점 진열 및 시세 확인', loc: LOCATIONS.market, type: 'WORK' },
+      { start: 9, end: 18, label: '물품 거래 및 호객 행위', loc: LOCATIONS.market, type: 'WORK' },
+      { start: 18, end: 24, label: '광장 정보 수집 및 사교', loc: LOCATIONS.townSquare, type: 'REST' }
+    ]
+  }),
+  new Agent({
+    id: 'farmer', name: '한스 (농부)', role: '농부', trait: '아침형·성실형',
+    color: '#84cc16', x: 190, y: 450, speed: 64,
+    sleepStartOffset: -1, sleepEndOffset: -1, // 21:00 ~ 05:00 수면
+    hungerRate: 2.6, needFocus: '체력 회복 & 식량 자급',
+    workLoc: LOCATIONS.farm,
+    schedule: [
+      { start: 5, end: 12, label: '아침 밭갈이 및 작물 수확', loc: LOCATIONS.farm, type: 'WORK' },
+      { start: 12, end: 14, label: '노점상 납품 및 휴식', loc: LOCATIONS.stall, type: 'REST' },
+      { start: 14, end: 19, label: '오후 농장 관리', loc: LOCATIONS.farm, type: 'WORK' },
+      { start: 19, end: 21, label: '귀가 준비', loc: LOCATIONS.houses, type: 'REST' }
+    ]
+  }),
+  new Agent({
+    id: 'child', name: '토미 (일반인/아이)', role: '일반인(아이)', trait: '활발·조기취침',
+    color: '#ec4899', x: 420, y: 320, speed: 84,
+    sleepStartOffset: -2, sleepEndOffset: 1, // 20:00 ~ 07:00 수면
+    hungerRate: 3.1, needFocus: '놀이 욕구 & 빠른 공복감',
+    workLoc: LOCATIONS.townSquare,
+    schedule: [
+      { start: 7, end: 12, label: '광장에서 친구들과 뛰어놀기', loc: LOCATIONS.townSquare, type: 'PLAY' },
+      { start: 12, end: 14, label: '빵집 구경 및 간식 찾기', loc: LOCATIONS.bakery, type: 'PLAY' },
+      { start: 14, end: 18, label: '마을 탐험 및 놀이', loc: LOCATIONS.townSquare, type: 'PLAY' },
+      { start: 18, end: 20, label: '집 근처 저녁 산책', loc: LOCATIONS.houses, type: 'REST' }
+    ]
+  }),
+  new Agent({
+    id: 'guard', name: '가렌 (경비병)', role: '경비병', trait: '규율·경계형',
+    color: '#94a3b8', x: 440, y: 110, speed: 74,
+    sleepStartOffset: 1, sleepEndOffset: 0, // 23:00 ~ 06:00 수면
+    hungerRate: 2.4, needFocus: '치안 유지 & 높은 활동량',
+    workLoc: LOCATIONS.gate,
+    schedule: [
+      { start: 6, end: 10, label: '마을 정문 검문 경계', loc: LOCATIONS.gate, type: 'WORK' },
+      { start: 10, end: 16, label: '마을 외곽 및 상점가 순찰', loc: LOCATIONS.gate, type: 'PATROL' },
+      { start: 16, end: 23, label: '야간 정문 방어 근무', loc: LOCATIONS.gate, type: 'WORK' }
+    ]
+  }),
+  new Agent({
+    id: 'herbalist', name: '엘레나 (약초꾼)', role: '약초꾼', trait: '신중·자연친화',
+    color: '#10b981', x: 660, y: 450, speed: 65,
+    sleepStartOffset: 0, sleepEndOffset: 0, // 22:00 ~ 06:00 수면
+    hungerRate: 1.9, needFocus: '약초 조제 & 정서적 안정',
+    workLoc: LOCATIONS.herbGarden,
+    schedule: [
+      { start: 6, end: 13, label: '약초원 약초 재배 및 포션 조제', loc: LOCATIONS.herbGarden, type: 'WORK' },
+      { start: 13, end: 15, label: '상점가 약품 납품', loc: LOCATIONS.market, type: 'REST' },
+      { start: 15, end: 20, label: '약초 건조 및 연구', loc: LOCATIONS.herbGarden, type: 'WORK' },
+      { start: 20, end: 22, label: '광장 저녁 산책', loc: LOCATIONS.townSquare, type: 'REST' }
+    ]
+  }),
+  new PlayerVerifierAI()
+];
+
+function setSpeed(spd) {
+  timeSpeed = spd;
+  document.querySelectorAll('.controls button').forEach(b => b.classList.remove('active'));
+  if (spd === 0) document.getElementById('btn-pause').classList.add('active');
+  if (spd === 1) document.getElementById('btn-1x').classList.add('active');
+  if (spd === 3) document.getElementById('btn-3x').classList.add('active');
+  if (spd === 8) document.getElementById('btn-8x').classList.add('active');
+}
+
+function toggleAvoidDebug() {
+  showAvoidDebug = !showAvoidDebug;
+  document.getElementById('btn-debug').classList.toggle('active', showAvoidDebug);
+}
+
+function forceShortage() {
+  townStorage.iron = 0;
+  townStorage.wood = 0;
+  addLog(`🔥 <b>[테스트 이벤트]</b> 대장장이의 철괴·나무 재고를 0으로 설정했습니다. 곧 퀘스트가 자동 게재됩니다!`, 'log-quest');
+}
+
+canvas.addEventListener('click', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  for (const ag of agents) {
+    if (Math.hypot(ag.x - mx, ag.y - my) <= ag.radius + 8) {
+      selectedAgentId = ag.id;
+      renderUI();
+      break;
+    }
+  }
+});
+
+function drawWorld() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 배경 도로망
+  ctx.strokeStyle = '#364137';
+  ctx.lineWidth = 26;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(110, 310); ctx.lineTo(750, 310);
+  ctx.moveTo(440, 75);  ctx.lineTo(440, 520);
+  ctx.moveTo(200, 170); ctx.lineTo(660, 170);
+  ctx.moveTo(180, 460); ctx.lineTo(670, 460);
+  ctx.stroke();
+
+  // 건물 및 채집지 렌더링
+  for (const key in LOCATIONS) {
+    const loc = LOCATIONS[key];
+    ctx.fillStyle = loc.color;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(loc.x - loc.w / 2, loc.y - loc.h / 2, loc.w, loc.h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${loc.icon} ${loc.name}`, loc.x, loc.y + 4);
+  }
+
+  // 상단 창고 자원 현황판
+  ctx.fillStyle = 'rgba(15, 18, 24, 0.85)';
+  ctx.fillRect(14, 12, 540, 28);
+  ctx.strokeStyle = '#334155';
+  ctx.strokeRect(14, 12, 540, 28);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '12px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(
+    `📦 마을 재고 | 철괴: ${townStorage.iron}  나무: ${townStorage.wood}  무기: ${townStorage.weapons}  약초: ${townStorage.herbs}  포션: ${townStorage.potions}  자금: ${townStorage.gold}G`,
+    24, 30
+  );
+
+  // 밤 시간대 어두운 조명 효과 (20시~05시)
+  const hour = Math.floor(gameMinutes / 60);
+  if (hour >= 20 || hour < 5) {
+    ctx.fillStyle = 'rgba(10, 15, 35, 0.28)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // NPC 및 플레이어 렌더링
+  for (const ag of agents) {
+    // 목적지 점선
+    ctx.strokeStyle = ag.id === selectedAgentId ? 'rgba(251, 191, 36, 0.55)' : 'rgba(255,255,255,0.12)';
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(ag.x, ag.y);
+    ctx.lineTo(ag.targetPos.x, ag.targetPos.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 예측 회피 벡터 디버그 표시
+    if (showAvoidDebug && Math.hypot(ag.avoidVector.x, ag.avoidVector.y) > 2) {
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(ag.x, ag.y);
+      ctx.lineTo(ag.x + ag.avoidVector.x * 0.55, ag.y + ag.avoidVector.y * 0.55);
+      ctx.stroke();
+    }
+
+    // 선택 강조 링
+    if (ag.id === selectedAgentId) {
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(ag.x, ag.y, ag.radius + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 캐릭터 본체
+    ctx.fillStyle = ag.color;
+    ctx.beginPath();
+    ctx.arc(ag.x, ag.y, ag.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 상태 아이콘 (수면/식사/퀘스트)
+    let statusIcon = '';
+    if (ag.state === 'SLEEP') statusIcon = '💤';
+    else if (ag.state === 'EAT') statusIcon = '🍖';
+    else if (ag.id === 'player_hero' && ag.activeQuest) statusIcon = '❗';
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${ag.name.split(' ')[0]} ${statusIcon}`, ag.x, ag.y - 18);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '10px sans-serif';
+    ctx.fillText(ag.currentAction.slice(0, 14), ag.x, ag.y + 24);
+  }
+}
+
+function renderUI() {
+  const hour = Math.floor(gameMinutes / 60);
+  const min = Math.floor(gameMinutes % 60);
+  document.getElementById('day-display').textContent = `${day}일차`;
+  document.getElementById('time-display').textContent = `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+
+  let phase = '낮 (일과)';
+  if (hour >= 22 || hour < 6) phase = '심야 (기본 수면시간)';
+  else if (hour >= 6 && hour < 9) phase = '아침';
+  else if (hour >= 18) phase = '저녁';
+  document.getElementById('phase-display').textContent = `(${phase})`;
+
+  // 퀘스트 게시판 UI
+  const hero = agents.find(a => a.id === 'player_hero');
+  document.getElementById('hero-status').textContent = hero.activeQuest
+    ? `수행 중: ${hero.activeQuest.title}`
+    : '신규 퀘스트 감시 중';
+
+  const qList = document.getElementById('quest-list');
+  if (quests.length === 0) {
+    qList.innerHTML = '<div style="font-size:11px; color:#94a3b8;">현재 등록된 퀘스트가 없습니다. (재료 부족 시 자동 게재)</div>';
+  } else {
+    qList.innerHTML = quests.slice(0, 4).map(q => {
+      const cls = q.status === 'DONE' ? 'done' : (q.status === 'ACCEPTED' ? 'in-progress' : '');
+      const stLabel = q.status === 'OPEN' ? '모집중' : (q.status === 'ACCEPTED' ? `용사 수행중 (${q.currentCount}/${q.targetCount})` : '검증완료');
+      return `<div class="quest-item ${cls}">
+        <div style="display:flex; justify-content:space-between;">
+          <strong>[${q.issuer}] ${q.title}</strong>
+          <span>${stLabel}</span>
+        </div>
+        <div class="tag-info">채집지: ${q.gatherLoc.name} | 보상: ${q.rewardGold}G</div>
+      </div>`;
+    }).join('');
+  }
+
+  // NPC 목록 UI
+  const nList = document.getElementById('npc-list');
+  nList.innerHTML = agents.map(ag => {
+    const sel = ag.id === selectedAgentId ? 'selected' : '';
+    return `<div class="npc-card ${sel}" onclick="selectedAgentId='${ag.id}'; renderUI();">
+      <div class="npc-header">
+        <span style="color:${ag.color}">● ${ag.name}</span>
+        <span class="badge">수면 ${ag.sleepStart}시~${ag.sleepEnd}시</span>
+      </div>
+      <div style="font-size:11px; color:#e2e8f0;">행동: ${ag.currentAction}</div>
+      <div class="bar-wrap">
+        <span>배고픔</span>
+        <div class="bar-bg"><div class="bar-fill" style="width:${ag.hunger}%; background:${ag.hunger > 68 ? '#ef4444' : '#22c55e'};"></div></div>
+        <span>${Math.round(ag.hunger)}%</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  // 선택된 캐릭터 상세 AI 분석
+  const selAg = agents.find(a => a.id === selectedAgentId);
+  if (selAg) {
+    selAg.evaluateFoodOptions();
+    const rows = selAg.lastFoodScores.map((item, idx) => `
+      <tr class="${idx === 0 ? 'highlight-row' : ''}">
+        <td>${item.vendor.name.split(' ')[0]}</td>
+        <td>${item.desire}</td>
+        <td>×${item.adWeight}</td>
+        <td>${item.distScore} (${item.dist}px)</td>
+        <td><strong>${item.totalScore}</strong></td>
+      </tr>
+    `).join('');
+
+    const schedHtml = selAg.schedule.map(s => `<li>${s.start}시~${s.end}시: ${s.label}</li>`).join('');
+
+    document.getElementById('detail-content').innerHTML = `
+      <div><strong>직업/특성:</strong> ${selAg.role} (${selAg.trait})</div>
+      <div><strong>핵심 욕구:</strong> ${selAg.needFocus}</div>
+      <div><strong>수면 패턴:</strong> ${selAg.sleepStart}:00 ~ ${selAg.sleepEnd}:00 (기본 22~6시 + 특성 보정)</div>
+      <div style="margin-top:5px;"><strong>📅 직무 스케줄표:</strong><ul style="padding-left:16px; margin-top:2px;">${schedHtml}</ul></div>
+      <div style="margin-top:6px;"><strong>🍖 식량 선택 점수표 (욕구 × 광고 × 거리점수):</strong></div>
+      <table class="score-table">
+        <tr><th>식당</th><th>배고픔욕구</th><th>광고</th><th>거리점수</th><th>최종점수</th></tr>
+        ${rows}
+      </table>
+    `;
+  }
+}
+
+let lastTime = performance.now();
+let uiTimer = 0;
+
+function loop(now) {
+  const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (timeSpeed > 0) {
+    // 1배속 기준: 현실 1초 = 게임 내 12분 (0.2시간)
+    const simDtSec = rawDt * Math.min(timeSpeed, 3.5);
+    const dtHours = rawDt * 0.2 * timeSpeed;
+    gameMinutes += dtHours * 60;
+
+    if (gameMinutes >= 24 * 60) {
+      gameMinutes -= 24 * 60;
+      day += 1;
+      addLog(`🌅 <b>${day}일차 아침</b>이 밝았습니다.`);
+    }
+
+    const currentHour = Math.floor(gameMinutes / 60);
+    for (const ag of agents) {
+      ag.update(simDtSec, dtHours, currentHour, agents);
+    }
+  }
+
+  drawWorld();
+
+  uiTimer += rawDt;
+  if (uiTimer >= 0.2) {
+    uiTimer = 0;
+    renderUI();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('btn-debug').classList.add('active');
+addLog('🏘️ 마을 경영 AI 시뮬레이션 시작! 시간이 자동으로 흐르며 주민들이 스케줄과 욕구에 따라 행동합니다.');
+renderUI();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

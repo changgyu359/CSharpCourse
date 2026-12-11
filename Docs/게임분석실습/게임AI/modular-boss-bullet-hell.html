@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>모듈식 보스 탄막 패턴 슈터 (Modular Bullet Hell)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background-color: #0b0d14;
+    color: #e2e8f0;
+    font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  #wrapper {
+    display: flex;
+    gap: 16px;
+    background: #131722;
+    padding: 16px;
+    border-radius: 12px;
+    border: 1px solid #2a3142;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.65);
+  }
+  canvas {
+    background: radial-gradient(circle at 50% 25%, #192033 0%, #090b10 100%);
+    border: 2px solid #334155;
+    border-radius: 8px;
+    display: block;
+  }
+  #sidebar {
+    width: 340px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel {
+    background: #1a202e;
+    border: 1px solid #2e374d;
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .panel h2 {
+    font-size: 14px;
+    color: #38bdf8;
+    margin-bottom: 8px;
+    border-bottom: 1px solid #2e374d;
+    padding-bottom: 5px;
+    letter-spacing: 0.5px;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    margin-bottom: 6px;
+  }
+  .stat-val { font-weight: bold; color: #f8fafc; font-family: monospace; font-size: 13px; }
+  .pattern-card {
+    background: #111520;
+    border: 1px solid #262f45;
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    transition: all 0.2s;
+  }
+  .pattern-card.active {
+    border-color: #f43f5e;
+    background: #231421;
+    box-shadow: 0 0 12px rgba(244, 63, 94, 0.25);
+  }
+  .pattern-card.waiting {
+    border-color: #f59e0b;
+    background: #231d14;
+  }
+  .pattern-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: #f1f5f9;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: #334155;
+    color: #cbd5e1;
+  }
+  .active .badge { background: #f43f5e; color: #fff; }
+  .waiting .badge { background: #f59e0b; color: #000; }
+  .module-formula {
+    font-family: 'Consolas', monospace;
+    font-size: 11.5px;
+    color: #94a3b8;
+    line-height: 1.4;
+  }
+  .active .module-formula { color: #fda4af; }
+  .module-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 6px;
+  }
+  .tag {
+    font-size: 10.5px;
+    padding: 2px 5px;
+    border-radius: 3px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    color: #7dd3fc;
+  }
+  .controls-info {
+    font-size: 12px;
+    color: #94a3b8;
+    line-height: 1.55;
+  }
+  .controls-info kbd {
+    background: #0f172a;
+    border: 1px solid #475569;
+    border-radius: 3px;
+    padding: 1px 5px;
+    color: #e2e8f0;
+    font-family: monospace;
+  }
+  button {
+    width: 100%;
+    padding: 9px;
+    background: #2563eb;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-weight: bold;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  button:hover { background: #1d4ed8; }
+</style>
+</head>
+<body>
+
+<div id="wrapper">
+  <canvas id="gameCanvas" width="540" height="720"></canvas>
+
+  <div id="sidebar">
+    <div class="panel">
+      <h2>상태 모니터 (STATUS)</h2>
+      <div class="stat-row">
+        <span>보스 상태</span>
+        <span class="stat-val" id="uiState">발사 중 (FIRING)</span>
+      </div>
+      <div class="stat-row">
+        <span>남은 패턴 지속시간</span>
+        <span class="stat-val" id="uiTimer">0.00s</span>
+      </div>
+      <div class="stat-row">
+        <span>화면 내 활성 적 탄환</span>
+        <span class="stat-val" id="uiBullets">0 개</span>
+      </div>
+      <div class="stat-row">
+        <span>플레이어 피격 횟수</span>
+        <span class="stat-val" id="uiHits" style="color:#fb7185;">0 회</span>
+      </div>
+      <div class="stat-row">
+        <span>보스 HP</span>
+        <span class="stat-val" id="uiBossHp" style="color:#34d399;">3000 / 3000</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>모듈식 탄막 시퀀스 (4단계 순환)</h2>
+      <div id="patternList"></div>
+      <div style="font-size:11.5px; color:#fbbf24; margin-top:4px;">
+        ※ 규칙: 발사 시간 종료 후 <b>화면의 탄환이 모두 소멸(0개)</b>해야 다음 패턴으로 전환됩니다.
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>조작법 및 테스트</h2>
+      <div class="controls-info">
+        • 이동: <kbd>WASD</kbd> 또는 <kbd>방향키</kbd><br>
+        • 저속 정밀 이동(히트박스 표시): <kbd>Shift</kbd><br>
+        • 플레이어 샷: <kbd>Z</kbd> 또는 <kbd>Space</kbd> (자동연사 토글 <kbd>C</kbd>)<br>
+        • 현재 패턴 즉시 종료(탄 소멸 대기): <kbd>N</kbd>
+      </div>
+      <button id="btnReset" style="margin-top:10px;">게임 / 패턴 초기화 (R)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const deg2rad = (deg) => deg * Math.PI / 180;
+
+// ============================================================================
+// 1. 모듈식 탄막 시스템 아키텍처 (Shape + Aim + Motion + Timing)
+// ============================================================================
+
+/** [모듈 1: 배치 형태 (Shape)] - 기준 각도(baseAngle)로부터 발사 각도 배열 반환 */
+const ShapeModules = {
+  // 원형으로 n개 균등 배치
+  Ring: (n) => ({
+    name: `Ring(${n})`,
+    getAngles(baseAngle) {
+      const angles = [];
+      const step = 360 / n;
+      for (let i = 0; i < n; i++) {
+        angles.push(baseAngle + step * i);
+      }
+      return angles;
+    }
+  }),
+  // 부채꼴 형태로 totalSpreadAngle 범위 내에 n개 배치
+  Fan: (n, spreadDeg) => ({
+    name: `Fan(${n}, ${spreadDeg}°)`,
+    getAngles(baseAngle) {
+      if (n <= 1) return [baseAngle];
+      const angles = [];
+      const start = baseAngle - spreadDeg / 2;
+      const step = spreadDeg / (n - 1);
+      for (let i = 0; i < n; i++) {
+        angles.push(start + step * i);
+      }
+      return angles;
+    }
+  })
+};
+
+/** [모듈 2: 조준 및 각도 변화 (Aim / Angle)] - 시간에 따른 기준 각도 계산 */
+const AimModules = {
+  // 고정 각도 (기본 아래쪽 90도 기준 + offset)
+  Fixed: (offsetDeg = 0) => ({
+    name: `Fixed(${offsetDeg}°)`,
+    getBaseAngle(t, boss, player) {
+      return 90 + offsetDeg;
+    }
+  }),
+  // 초당 w 각속도로 회전 (Spin)
+  Spin: (wDegPerSec, startDeg = 90) => ({
+    name: `Spin(w=${wDegPerSec}°/s)`,
+    getBaseAngle(t, boss, player) {
+      return startDeg + wDegPerSec * t;
+    }
+  }),
+  // 진폭 A(각도), 주파수 f(Hz)로 사인파 흔들림 (Wave)
+  Wave: (amplitudeDeg, freqHz = 0.6, centerDeg = 90) => ({
+    name: `Wave(A=${amplitudeDeg}°, f=${freqHz}Hz)`,
+    getBaseAngle(t, boss, player) {
+      return centerDeg + amplitudeDeg * Math.sin(2 * Math.PI * freqHz * t);
+    }
+  }),
+  // 플레이어 위치 조준 (AtPlayer)
+  AtPlayer: () => ({
+    name: `AtPlayer`,
+    getBaseAngle(t, boss, player) {
+      const rad = Math.atan2(player.y - boss.y, player.x - boss.x);
+      return rad * 180 / Math.PI;
+    }
+  })
+};
+
+/** [모듈 3: 탄 움직임 (Motion)] - 직진, 가속, 휘어짐 파라미터 */
+const MotionModules = {
+  // 직진 (초당 가속도 0, 휘어짐 0)
+  Straight: (speed = 240) => ({
+    name: `Straight`,
+    speed,
+    accel: 0,
+    turnRateDeg: 0
+  }),
+  // 가속 (초기 속도, 초당 가속도)
+  Accelerate: (speed = 110, accel = 180) => ({
+    name: `Accel(${accel}/s²)`,
+    speed,
+    accel,
+    turnRateDeg: 0
+  }),
+  // 휘어짐 (초기 속도, 초당 회전 각도 deg/s)
+  Curve: (speed = 210, turnRateDeg = 60) => ({
+    name: `Curve(${turnRateDeg}°/s)`,
+    speed,
+    accel: 0,
+    turnRateDeg
+  })
+};
+
+/** [모듈 4: 발사 타이밍 (Timing)] - 일정 간격(Every) 및 점사(Burst) */
+const TimingModules = {
+  // interval초마다 1회 발사
+  Every: (intervalSec) => ({
+    name: `Every(${intervalSec}s)`,
+    type: 'every',
+    interval: intervalSec
+  }),
+  // burstCount발을 burstInterval 간격으로 연속 발사 후 cooldown 대기
+  Burst: (burstCount, burstIntervalSec, cooldownSec) => ({
+    name: `Burst(${burstCount}, ${burstIntervalSec}s, ${cooldownSec}s)`,
+    type: 'burst',
+    burstCount,
+    burstInterval: burstIntervalSec,
+    cooldown: cooldownSec
+  })
+};
+
+// ============================================================================
+// 2. 요구사항에 명시된 4가지 보스 패턴 정의
+// ============================================================================
+const BOSS_PATTERNS = [
+  {
+    id: 1,
+    title: "1. 나선형 패턴 (Spiral)",
+    color: "#38bdf8",
+    fireDuration: 4.5, // 발사 유지 시간 (이후 탄환 소멸 대기)
+    shape: ShapeModules.Ring(5),
+    aim: AimModules.Spin(90),
+    motion: MotionModules.Straight(230),
+    timing: TimingModules.Every(0.08)
+  },
+  {
+    id: 2,
+    title: "2. 꽃잎 패턴 (Petal Wave)",
+    color: "#f472b6",
+    fireDuration: 5.0,
+    shape: ShapeModules.Ring(6),
+    aim: AimModules.Wave(40, 0.6),
+    motion: MotionModules.Straight(220),
+    timing: TimingModules.Every(0.05)
+  },
+  {
+    id: 3,
+    title: "3. 조준 3연발 (Aimed 3-Burst)",
+    color: "#fbbf24",
+    fireDuration: 4.8,
+    shape: ShapeModules.Fan(3, 30),
+    aim: AimModules.AtPlayer(),
+    motion: MotionModules.Straight(320),
+    timing: TimingModules.Burst(3, 0.12, 1.0)
+  },
+  {
+    id: 4,
+    title: "4. 휘는 고리 (Curving Ring)",
+    color: "#a78bfa",
+    fireDuration: 4.5,
+    shape: ShapeModules.Ring(12),
+    aim: AimModules.Fixed(0),
+    motion: MotionModules.Curve(200, 60),
+    timing: TimingModules.Every(0.50)
+  }
+];
+
+// ============================================================================
+// 3. 게임 엔티티 및 패턴 실행기 (Sequencer)
+// ============================================================================
+const keys = {};
+let autoFire = true;
+
+const player = {
+  x: canvas.width / 2,
+  y: canvas.height - 90,
+  radius: 4,
+  speed: 270,
+  focusSpeed: 130,
+  invulnTimer: 0,
+  hits: 0,
+  shootCooldown: 0
+};
+
+const boss = {
+  x: canvas.width / 2,
+  y: 150,
+  radius: 26,
+  hp: 3000,
+  maxHp: 3000,
+  patternIndex: 0,
+  phase: 'FIRING', // 'FIRING' | 'WAITING_CLEAR'
+  patternTime: 0,
+  // 타이밍 모듈 내부 상태
+  everyTimer: 0,
+  burstRemaining: 0,
+  burstShotTimer: 0,
+  burstCooldownTimer: 0,
+  lockedBurstAngle: 90
+};
+
+let enemyBullets = [];
+let playerBullets = [];
+let particles = [];
+
+function initPattern(idx) {
+  boss.patternIndex = idx % BOSS_PATTERNS.length;
+  boss.phase = 'FIRING';
+  boss.patternTime = 0;
+
+  const p = BOSS_PATTERNS[boss.patternIndex];
+  boss.everyTimer = 0;
+
+  if (p.timing.type === 'burst') {
+    boss.burstRemaining = p.timing.burstCount;
+    boss.burstShotTimer = 0;
+    boss.burstCooldownTimer = 0;
+    boss.lockedBurstAngle = p.aim.getBaseAngle(0, boss, player);
+  }
+  updatePatternUI();
+}
+
+function spawnBossVolley(pattern, baseAngle) {
+  const angles = pattern.shape.getAngles(baseAngle);
+  for (const deg of angles) {
+    enemyBullets.push({
+      x: boss.x,
+      y: boss.y,
+      angleDeg: deg,
+      speed: pattern.motion.speed,
+      accel: pattern.motion.accel,
+      turnRateDeg: pattern.motion.turnRateDeg,
+      radius: 5,
+      color: pattern.color
+    });
+  }
+}
+
+function updateBoss(dt) {
+  const p = BOSS_PATTERNS[boss.patternIndex];
+  boss.patternTime += dt;
+
+  // 보스 미세 부유 애니메이션
+  boss.y = 150 + Math.sin(performance.now() * 0.0025) * 6;
+
+  if (boss.phase === 'FIRING') {
+    if (p.timing.type === 'every') {
+      boss.everyTimer -= dt;
+      while (boss.everyTimer <= 0) {
+        const baseAngle = p.aim.getBaseAngle(boss.patternTime, boss, player);
+        spawnBossVolley(p, baseAngle);
+        boss.everyTimer += p.timing.interval;
+      }
+    } else if (p.timing.type === 'burst') {
+      if (boss.burstCooldownTimer > 0) {
+        boss.burstCooldownTimer -= dt;
+        if (boss.burstCooldownTimer <= 0) {
+          // 새 점사 사이클 시작 시 조준 갱신
+          boss.burstRemaining = p.timing.burstCount;
+          boss.burstShotTimer = 0;
+          boss.lockedBurstAngle = p.aim.getBaseAngle(boss.patternTime, boss, player);
+        }
+      } else if (boss.burstRemaining > 0) {
+        boss.burstShotTimer -= dt;
+        if (boss.burstShotTimer <= 0) {
+          // 점사 중 실시간 또는 고정 조준
+          const angle = p.aim.getBaseAngle(boss.patternTime, boss, player);
+          spawnBossVolley(p, angle);
+          boss.burstRemaining--;
+          if (boss.burstRemaining > 0) {
+            boss.burstShotTimer = p.timing.burstInterval;
+          } else {
+            boss.burstCooldownTimer = p.timing.cooldown;
+          }
+        }
+      }
+    }
+
+    // 발사 지속시간이 끝나면 신규 발사를 멈추고 탄환 소멸 대기 상태로 진입
+    if (boss.patternTime >= p.fireDuration) {
+      boss.phase = 'WAITING_CLEAR';
+      updatePatternUI();
+    }
+  } else if (boss.phase === 'WAITING_CLEAR') {
+    // 이전 패턴의 탄환이 화면에서 모두 사라졌을 때 다음 패턴으로 전환
+    if (enemyBullets.length === 0) {
+      initPattern(boss.patternIndex + 1);
+    }
+  }
+}
+
+function updateBullets(dt) {
+  const margin = 25;
+
+  // 적 탄환 업데이트 (직진 / 가속 / 휘어짐 적용)
+  for (let i = enemyBullets.length - 1; i >= 0; i--) {
+    const b = enemyBullets[i];
+    b.speed += b.accel * dt;
+    b.angleDeg += b.turnRateDeg * dt;
+
+    const rad = deg2rad(b.angleDeg);
+    b.x += Math.cos(rad) * b.speed * dt;
+    b.y += Math.sin(rad) * b.speed * dt;
+
+    // 화면 밖으로 벗어나면 제거
+    if (
+      b.x < -margin || b.x > canvas.width + margin ||
+      b.y < -margin || b.y > canvas.height + margin
+    ) {
+      enemyBullets.splice(i, 1);
+      continue;
+    }
+
+    // 플레이어 피격 판정
+    if (player.invulnTimer <= 0) {
+      const dx = b.x - player.x;
+      const dy = b.y - player.y;
+      const hitDist = b.radius + player.radius - 1.5;
+      if (dx * dx + dy * dy <= hitDist * hitDist) {
+        player.hits++;
+        player.invulnTimer = 1.0;
+        enemyBullets.splice(i, 1);
+        createExplosion(player.x, player.y, "#fb7185", 16);
+      }
+    }
+  }
+
+  // 플레이어 탄환 업데이트
+  for (let i = playerBullets.length - 1; i >= 0; i--) {
+    const pb = playerBullets[i];
+    pb.y -= pb.speed * dt;
+    if (pb.y < -20) {
+      playerBullets.splice(i, 1);
+      continue;
+    }
+    const dx = pb.x - boss.x;
+    const dy = pb.y - boss.y;
+    if (dx * dx + dy * dy <= (boss.radius + 6) ** 2) {
+      boss.hp -= 12;
+      if (boss.hp <= 0) boss.hp = boss.maxHp; // 연습용 무한 루프
+      createExplosion(pb.x, pb.y, "#38bdf8", 4);
+      playerBullets.splice(i, 1);
+    }
+  }
+
+  // 파티클 업데이트
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx * dt;
+    pt.y += pt.vy * dt;
+    pt.life -= dt;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+}
+
+function updatePlayer(dt) {
+  let vx = 0, vy = 0;
+  if (keys['ArrowLeft'] || keys['KeyA']) vx -= 1;
+  if (keys['ArrowRight'] || keys['KeyD']) vx += 1;
+  if (keys['ArrowUp'] || keys['KeyW']) vy -= 1;
+  if (keys['ArrowDown'] || keys['KeyS']) vy += 1;
+
+  if (vx !== 0 && vy !== 0) {
+    const inv = 1 / Math.SQRT2;
+    vx *= inv;
+    vy *= inv;
+  }
+
+  const isFocus = keys['ShiftLeft'] || keys['ShiftRight'];
+  const spd = isFocus ? player.focusSpeed : player.speed;
+
+  player.x = Math.max(14, Math.min(canvas.width - 14, player.x + vx * spd * dt));
+  player.y = Math.max(14, Math.min(canvas.height - 14, player.y + vy * spd * dt));
+
+  if (player.invulnTimer > 0) player.invulnTimer -= dt;
+
+  player.shootCooldown -= dt;
+  const firing = autoFire || keys['KeyZ'] || keys['Space'];
+  if (firing && player.shootCooldown <= 0) {
+    playerBullets.push({ x: player.x - 8, y: player.y - 12, speed: 680 });
+    playerBullets.push({ x: player.x + 8, y: player.y - 12, speed: 680 });
+    player.shootCooldown = 0.09;
+  }
+}
+
+function createExplosion(x, y, color, count) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 40 + Math.random() * 140;
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * s,
+      vy: Math.sin(a) * s,
+      life: 0.25 + Math.random() * 0.2,
+      color
+    });
+  }
+}
+
+// ============================================================================
+// 4. 렌더링 및 UI 동기화
+// ============================================================================
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 배경 격자 가이드
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= canvas.width; x += 45) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y <= canvas.height; y += 45) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // 플레이어 탄환
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.65)';
+  for (const pb of playerBullets) {
+    ctx.fillRect(pb.x - 2, pb.y - 8, 4, 14);
+  }
+
+  // 보스 본체 및 오라
+  const activePattern = BOSS_PATTERNS[boss.patternIndex];
+  ctx.save();
+  ctx.translate(boss.x, boss.y);
+
+  // 회전 마법진 링
+  ctx.rotate(performance.now() * 0.001);
+  ctx.strokeStyle = activePattern.color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-22, -22, 44, 44);
+  ctx.rotate(Math.PI / 4);
+  ctx.strokeRect(-22, -22, 44, 44);
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.arc(boss.x, boss.y, boss.radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#1e293b';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = activePattern.color;
+  ctx.stroke();
+
+  // 보스 상단 HP 바
+  const hpRatio = boss.hp / boss.maxHp;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fillRect(20, 14, canvas.width - 40, 8);
+  ctx.fillStyle = activePattern.color;
+  ctx.fillRect(20, 14, (canvas.width - 40) * hpRatio, 8);
+
+  // 보스 위 상태 안내 배지
+  ctx.font = 'bold 12px Malgun Gothic, sans-serif';
+  ctx.textAlign = 'center';
+  if (boss.phase === 'WAITING_CLEAR') {
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(`탄환 소멸 대기 중... (남은 탄: ${enemyBullets.length})`, boss.x, boss.y - 42);
+  } else {
+    ctx.fillStyle = activePattern.color;
+    ctx.fillText(activePattern.title, boss.x, boss.y - 42);
+  }
+
+  // 플레이어 기체
+  const blink = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 20) % 2 === 0;
+  if (!blink) {
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y - 14);
+    ctx.lineTo(player.x - 11, player.y + 11);
+    ctx.lineTo(player.x, player.y + 6);
+    ctx.lineTo(player.x + 11, player.y + 11);
+    ctx.closePath();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fill();
+
+    // Shift 저속 이동 시 피격 코어(히트박스) 강조
+    const isFocus = keys['ShiftLeft'] || keys['ShiftRight'];
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fillStyle = isFocus ? '#f43f5e' : '#38bdf8';
+    ctx.fill();
+    if (isFocus) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+
+  // 적 탄환 렌더링
+  for (const b of enemyBullets) {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+    ctx.fillStyle = b.color;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.radius * 0.45, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+  }
+
+  // 파티클
+  for (const pt of particles) {
+    ctx.fillStyle = pt.color;
+    ctx.globalAlpha = Math.max(0, pt.life * 2.5);
+    ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function buildPatternCards() {
+  const container = document.getElementById('patternList');
+  container.innerHTML = BOSS_PATTERNS.map((p, idx) => `
+    <div class="pattern-card" id="pcard-${idx}">
+      <div class="pattern-title">
+        <span>${p.title}</span>
+        <span class="badge" id="pbadge-${idx}">대기</span>
+      </div>
+      <div class="module-formula">
+        ${p.shape.name} + ${p.aim.name} + ${p.motion.name} + ${p.timing.name}
+      </div>
+      <div class="module-tags">
+        <span class="tag">배치: ${p.shape.name}</span>
+        <span class="tag">조준: ${p.aim.name}</span>
+        <span class="tag">이동: ${p.motion.name}</span>
+        <span class="tag">주기: ${p.timing.name}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function updatePatternUI() {
+  BOSS_PATTERNS.forEach((_, idx) => {
+    const card = document.getElementById(`pcard-${idx}`);
+    const badge = document.getElementById(`pbadge-${idx}`);
+    card.classList.remove('active', 'waiting');
+    if (idx === boss.patternIndex) {
+      if (boss.phase === 'FIRING') {
+        card.classList.add('active');
+        badge.textContent = '발사 중';
+      } else {
+        card.classList.add('waiting');
+        badge.textContent = '소멸 대기';
+      }
+    } else {
+      badge.textContent = '대기';
+    }
+  });
+}
+
+function updateHUD() {
+  const p = BOSS_PATTERNS[boss.patternIndex];
+  const stateEl = document.getElementById('uiState');
+  if (boss.phase === 'FIRING') {
+    stateEl.textContent = '발사 중 (FIRING)';
+    stateEl.style.color = '#38bdf8';
+    const rem = Math.max(0, p.fireDuration - boss.patternTime);
+    document.getElementById('uiTimer').textContent = rem.toFixed(2) + 's';
+  } else {
+    stateEl.textContent = '탄환 소멸 대기 중';
+    stateEl.style.color = '#fbbf24';
+    document.getElementById('uiTimer').textContent = '0.00s (대기)';
+  }
+  document.getElementById('uiBullets').textContent = `${enemyBullets.length} 개`;
+  document.getElementById('uiHits').textContent = `${player.hits} 회`;
+  document.getElementById('uiBossHp').textContent = `${boss.hp} / ${boss.maxHp}`;
+}
+
+function resetGame() {
+  enemyBullets = [];
+  playerBullets = [];
+  particles = [];
+  player.x = canvas.width / 2;
+  player.y = canvas.height - 90;
+  player.hits = 0;
+  player.invulnTimer = 0;
+  boss.hp = boss.maxHp;
+  initPattern(0);
+}
+
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'KeyC') autoFire = !autoFire;
+  if (e.code === 'KeyR') resetGame();
+  if (e.code === 'KeyN' && boss.phase === 'FIRING') {
+    boss.phase = 'WAITING_CLEAR';
+    updatePatternUI();
+  }
+});
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+document.getElementById('btnReset').addEventListener('click', resetGame);
+
+// 메인 루프
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  updatePlayer(dt);
+  updateBoss(dt);
+  updateBullets(dt);
+  draw();
+  updateHUD();
+
+  requestAnimationFrame(loop);
+}
+
+buildPatternCards();
+initPattern(0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
